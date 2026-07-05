@@ -502,8 +502,8 @@ var WeekView = (function() {
         if (!MealsCore.isIsoDate(iso)) return 'Pick a date';
         var week = MealsCore.weekStart(iso);
         var label = 'Week of ' + ViewUtils.formatDayLabel(week);
-        if (week === weekOf) return label + ' — the week you’re viewing';
-        if (week === MealsCore.weekStart(todayIso())) return label + ' — this week';
+        if (week === weekOf) return label + ' (the week you’re viewing)';
+        if (week === MealsCore.weekStart(todayIso())) return label + ' (this week)';
         return label;
     }
 
