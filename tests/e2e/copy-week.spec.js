@@ -80,6 +80,45 @@ test('Copy opens a dialog defaulting to today with all meal types checked', asyn
     for (const t of ['breakfast', 'lunch', 'dinner', 'snack']) {
         await expect(dialog.locator('input[name="copy-type"][value="' + t + '"]')).toBeChecked();
     }
+    for (const d of ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']) {
+        await expect(dialog.locator('input[name="copy-day"][value="' + d + '"]')).toBeChecked();
+    }
+});
+
+test('unchecking days copies only the checked weekdays', async ({ page }) => {
+    await seed(page);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
+
+    await page.locator('.week-nav-copy').click();
+    const dialog = page.locator('#copy-dialog');
+    await dialog.locator('input[type="date"]').fill(DST_SAT);
+    for (const d of ['sun', 'mon', 'tue', 'wed', 'thu', 'fri']) {
+        await dialog.locator('input[name="copy-day"][value="' + d + '"]').uncheck();
+    }
+    await dialog.locator('.copy-submit').click();
+    await expect(page).toHaveURL(/date=2026-06-06/);
+
+    // Only Saturday's slots came over.
+    await expect(section(page, '2026-06-06', 'breakfast')).toHaveText(/Oatmeal/);
+    await expect(section(page, '2026-06-06', 'snack')).toHaveText(/Yogurt/);
+    await expect(section(page, '2026-06-08', 'lunch')).toHaveCount(0);
+    await expect(section(page, '2026-06-12', 'dinner')).toHaveCount(0);
+});
+
+test('no days checked is rejected', async ({ page }) => {
+    await seed(page);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
+
+    await page.locator('.week-nav-copy').click();
+    const dialog = page.locator('#copy-dialog');
+    await dialog.locator('input[type="date"]').fill(DST_SAT);
+    for (const d of ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']) {
+        await dialog.locator('input[name="copy-day"][value="' + d + '"]').uncheck();
+    }
+    await dialog.locator('.copy-submit').click();
+
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.copy-error')).toHaveText(/at least one day/i);
 });
 
 test('the destination label flags the current week and the viewed week without opening the picker', async ({ page }) => {

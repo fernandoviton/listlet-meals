@@ -101,19 +101,27 @@ var MealsSlots = (function() {
     // Copy one week's slots onto the matching weekdays of another week.
     // Additive only: existing target slots are untouched, and each copy's order
     // continues after its target (date, meal_type) section's current max.
-    // `types` is an array of meal types to copy; null/undefined copies all
-    // (an empty array copies nothing). fromWeek/toWeek snap to their week
-    // starts, so any anchor date within either week works.
-    function copyWeekSlots(sourceSlots, targetSlots, fromWeek, toWeek, types) {
+    // `types` (meal types) and `days` ('sat'..'fri' weekday names) each filter
+    // what copies: null/undefined means all, an empty array means nothing.
+    // fromWeek/toWeek snap to their week starts, so any anchor date within
+    // either week works.
+    function copyWeekSlots(sourceSlots, targetSlots, fromWeek, toWeek, types, days) {
         var offset = Dates.daysBetween(Dates.weekStart(fromWeek), Dates.weekStart(toWeek));
         var wanted = null;
         if (types) {
             wanted = {};
             for (var t = 0; t < types.length; t++) wanted[types[t]] = true;
         }
+        var wantedDays = null;
+        if (days) {
+            wantedDays = {};
+            for (var d = 0; d < days.length; d++) wantedDays[days[d]] = true;
+        }
         var picked = sourceSlots
             .filter(function(s) {
-                return s && s.kind === 'slot' && (!wanted || wanted[s.meal_type] === true);
+                return s && s.kind === 'slot'
+                    && (!wanted || wanted[s.meal_type] === true)
+                    && (!wantedDays || wantedDays[Dates.dayOfWeek(s.date)] === true);
             })
             .sort(function(a, b) {
                 if (a.date !== b.date) return a.date < b.date ? -1 : 1;

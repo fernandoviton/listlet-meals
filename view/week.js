@@ -487,6 +487,18 @@ var WeekView = (function() {
                 '</label>';
         }
         html += '</fieldset>';
+        html += '<fieldset class="copy-days">' +
+            '<legend class="quick-add-label">Days to copy</legend>';
+        var dows = MealsCore.weekDates(weekOf); // Sat→Fri, for weekday names
+        for (var d = 0; d < dows.length; d++) {
+            var dow = MealsCore.dayOfWeek(dows[d]);
+            var dowLabel = dow.charAt(0).toUpperCase() + dow.slice(1);
+            html += '<label class="copy-day">' +
+                '<input type="checkbox" name="copy-day" value="' + dow + '" checked> ' +
+                dowLabel +
+                '</label>';
+        }
+        html += '</fieldset>';
         html += '<div class="copy-error quick-add-error" hidden></div>';
         html += '<div class="quick-add-actions">' +
             '<button type="submit" class="quick-add-submit copy-submit">Copy this week there</button>' +
@@ -524,6 +536,13 @@ var WeekView = (function() {
         input.addEventListener('input', function() {
             weekEl.textContent = copyWeekLabel(input.value);
         });
+        // Any tap/click on the control pops the native picker (where supported)
+        // — near-term week hopping never needs typed dates.
+        input.addEventListener('click', function() {
+            if (typeof input.showPicker === 'function') {
+                try { input.showPicker(); } catch (err) { /* needs a user gesture; a real click has one */ }
+            }
+        });
 
         dialog.querySelector('.copy-form').addEventListener('submit', onCopySubmit);
     }
@@ -552,6 +571,11 @@ var WeekView = (function() {
         for (var i = 0; i < boxes.length; i++) types.push(boxes[i].value);
         if (!types.length) { fail('Pick at least one meal type.'); return; }
 
+        var days = [];
+        var dayBoxes = form.querySelectorAll('input[name="copy-day"]:checked');
+        for (var j = 0; j < dayBoxes.length; j++) days.push(dayBoxes[j].value);
+        if (!days.length) { fail('Pick at least one day.'); return; }
+
         submitBtn.disabled = true;
 
         // Explicit per-call range: the instance default stays bounded to the
@@ -565,7 +589,7 @@ var WeekView = (function() {
             return;
         }
 
-        var copies = MealsCore.copyWeekSlots(parseSlots(), parseSlotsFrom(destItems), weekOf, destWeek, types);
+        var copies = MealsCore.copyWeekSlots(parseSlots(), parseSlotsFrom(destItems), weekOf, destWeek, types, days);
         if (!copies.length) { fail('Nothing to copy in this week.'); return; }
 
         try {

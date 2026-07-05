@@ -824,6 +824,26 @@ dialog#recipe-dialog[open] {
     min-height: 32px;
 }
 .copy-type input { accent-color: var(--tomato); width: 18px; height: 18px; }
+.copy-days {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r-sm);
+    padding: 0.6rem 0.9rem 0.75rem;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.4rem 0.5rem;
+}
+.copy-days legend { padding: 0 0.35rem; }
+.copy-day {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--serif);
+    font-size: 0.95rem;
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 32px;
+}
+.copy-day input { accent-color: var(--tomato); width: 18px; height: 18px; }
 
 .dialog-adhoc-note {
     color: var(--muted);

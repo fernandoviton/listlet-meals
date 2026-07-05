@@ -257,6 +257,34 @@ describe('MealsSlots', () => {
             expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, [])).toEqual([]);
         });
 
+        test('null/omitted days copies all weekdays; an array filters by weekday', () => {
+            const source = [
+                s('a', '2026-05-30', 'lunch', 0),  // Sat
+                s('b', '2026-06-01', 'lunch', 0),  // Mon
+                s('c', '2026-06-05', 'lunch', 0)   // Fri
+            ];
+            expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null)).toHaveLength(3);
+            expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null, null)).toHaveLength(3);
+            const only = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null, ['sat', 'fri']);
+            expect(only.map(x => x.library_id)).toEqual(['lib-a', 'lib-c']);
+            expect(only.map(x => x.date)).toEqual(['2026-06-06', '2026-06-12']);
+        });
+
+        test('an empty days array copies nothing', () => {
+            const source = [s('a', SRC_SAT, 'lunch', 0)];
+            expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null, [])).toEqual([]);
+        });
+
+        test('types and days filters combine', () => {
+            const source = [
+                s('a', '2026-05-30', 'breakfast', 0), // Sat breakfast
+                s('b', '2026-05-30', 'dinner', 0),    // Sat dinner
+                s('c', '2026-06-01', 'breakfast', 0)  // Mon breakfast
+            ];
+            const out = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, ['breakfast'], ['sat']);
+            expect(out.map(x => x.library_id)).toEqual(['lib-a']);
+        });
+
         test('only adds: orders continue after existing target-section slots', () => {
             const source = [s('a', SRC_SAT, 'lunch', 0), s('b', SRC_SAT, 'lunch', 1)];
             const target = [s('x', TGT_SAT, 'lunch', 0), s('y', TGT_SAT, 'lunch', 1)];
