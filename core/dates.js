@@ -60,6 +60,11 @@ var MealsDates = (function() {
         return out;
     }
 
+    // Signed day count from → to (negative when from is after to).
+    function daysBetween(from, to) {
+        return Math.round((toUtc(to) - toUtc(from)) / 86400000);
+    }
+
     // Inclusive ISO date range; from after to yields [].
     function dateRange(from, to) {
         var out = [];
@@ -77,6 +82,7 @@ var MealsDates = (function() {
         dayOfWeek: dayOfWeek,
         weekStart: weekStart,
         weekDates: weekDates,
+        daysBetween: daysBetween,
         dateRange: dateRange
     };
 })();

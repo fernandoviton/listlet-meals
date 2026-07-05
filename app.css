@@ -160,6 +160,21 @@ body::before {
 .week-nav a:hover { color: var(--ink); background: var(--bg-tint); }
 .week-nav-arrow { line-height: 1; }
 .week-nav-trends { color: var(--olive); }
+/* The Copy button is styled as a pill like the nav links, but it opens the
+   copy dialog instead of navigating. */
+.week-nav-copy {
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.85rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.35rem 0.8rem;
+    background: var(--paper);
+    cursor: pointer;
+    transition: color .18s ease, background .18s ease;
+}
+.week-nav-copy:hover { color: var(--ink); background: var(--bg-tint); }
 
 /* ---------- Week grid ---------- */
 
@@ -546,6 +561,7 @@ body::before {
    ========================================================================= */
 
 dialog#picker-dialog,
+dialog#copy-dialog,
 dialog#recipe-dialog {
     width: min(92vw, 560px);
     max-height: 88vh;
@@ -761,6 +777,73 @@ dialog#recipe-dialog[open] {
 }
 .quick-add-submit:hover { filter: brightness(1.08); }
 .quick-add-submit:disabled { opacity: 0.6; cursor: default; }
+
+/* Copy-from-another-week dialog */
+.copy-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem 1.25rem;
+}
+.copy-form input[type="date"] {
+    font-family: var(--sans);
+    font-size: 1rem;            /* ≥16px so iOS doesn't zoom on focus */
+    color: var(--ink);
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 0.65rem 0.75rem;
+    min-height: 44px;
+}
+.copy-form input[type="date"]:focus {
+    outline: 2px solid var(--tomato);
+    outline-offset: -1px;
+}
+.copy-dest-week {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--tomato);
+}
+.copy-types {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r-sm);
+    padding: 0.6rem 0.9rem 0.75rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem 0.75rem;
+}
+.copy-types legend { padding: 0 0.35rem; }
+.copy-type {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--serif);
+    font-size: 1rem;
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 32px;
+}
+.copy-type input { accent-color: var(--tomato); width: 18px; height: 18px; }
+.copy-days {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r-sm);
+    padding: 0.6rem 0.9rem 0.75rem;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.4rem 0.5rem;
+}
+.copy-days legend { padding: 0 0.35rem; }
+.copy-day {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--serif);
+    font-size: 0.95rem;
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 32px;
+}
+.copy-day input { accent-color: var(--tomato); width: 18px; height: 18px; }
 
 .dialog-adhoc-note {
     color: var(--muted);
@@ -1112,6 +1195,10 @@ dialog#recipe-dialog[open] {
 
 @media (max-width: 480px) {
     .filter-bar { border-radius: var(--r); position: static; }
+    /* Tighten the five pills so All…Snack fit a phone width without
+       scrolling; desktop keeps the roomier spacing. */
+    .filter-bar { gap: 0.1rem; padding: 0.25rem; }
+    .filter-pill { padding: 0.45rem 0.55rem; font-size: 0.78rem; }
     .day-label { font-size: 1.4rem; }
     .dialog-body { padding: 1.1rem 1.2rem 0.5rem; }
     .dialog-actions { padding: 0.6rem 1rem 0.9rem; }

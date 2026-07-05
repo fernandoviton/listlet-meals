@@ -25,6 +25,7 @@ var MealsCore = (function() {
         dayOfWeek: Dates.dayOfWeek,
         weekStart: Dates.weekStart,
         weekDates: Dates.weekDates,
+        daysBetween: Dates.daysBetween,
         dateRange: Dates.dateRange,
         // slots
         nextOrder: Slots.nextOrder,
@@ -32,6 +33,7 @@ var MealsCore = (function() {
         moveSlot: Slots.moveSlot,
         removeSlot: Slots.removeSlot,
         setMealType: Slots.setMealType,
+        copyWeekSlots: Slots.copyWeekSlots,
         filterSlotsByType: Slots.filterSlotsByType,
         // macros
         summarizeMacros: Macros.summarizeMacros,

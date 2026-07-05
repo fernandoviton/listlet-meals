@@ -55,9 +55,9 @@ The week renders 7 columns (Sat→Fri) for the week containing `?date=`; prev/ne
 
 - `core/` — pure logic, split into focused modules each loaded as a `<script>` and `require()`d by Jest (UMD-lite). `meals-core.js` is a thin **facade** re-exporting the flat `MealsCore` object the views/CLI call, so call sites never change:
   - `core/content.js` (`MealsContent`) — parseContent, serialize
-  - `core/dates.js` (`MealsDates`) — isIsoDate, addDays, dayOfWeek, weekStart, weekDates, dateRange (pure ISO/UTC string math)
+  - `core/dates.js` (`MealsDates`) — isIsoDate, addDays, dayOfWeek, weekStart, weekDates, daysBetween, dateRange (pure ISO/UTC string math)
   - `core/library.js` (`MealsLibrary`) — normalizeRecipe, makeLibraryMeal, updateLibraryMeal, scaleRecipe, summarizeLibrary, groupLibraryByType, indexLibrary
-  - `core/slots.js` (`MealsSlots`) — nextOrder, addSlot, moveSlot, removeSlot, setMealType, filterSlotsByType (all keyed on `date`)
+  - `core/slots.js` (`MealsSlots`) — nextOrder, addSlot, moveSlot, removeSlot, setMealType, copyWeekSlots, filterSlotsByType (all keyed on `date`)
   - `core/macros.js` (`MealsMacros`) — resolveSlot, summarizeMacros, summarizeMacrosByDate, summarizeWeeklyAverages
   - `core/capture.js` (`MealsCapture`) — makeCapture, parseCaptures, isProcessed, markProcessed, makeSymptom
   Index-html script order: content → dates → library → slots → macros → capture → meals-core (facade) → views. Each module has a 1:1 test (`tests/unit/{content,dates,library,slots,macros,capture}.test.js`).
