@@ -1,13 +1,14 @@
 const { test, expect } = require('./fixtures');
 
-// Copy-from-another-week: the planner's Copy button opens a dialog with a
-// native date input (any date picks its containing week; defaults to last
-// week) and per-meal-type checkboxes (all checked). Copying only ADDS —
-// existing target slots are never touched.
+// Copy-to-another-week: the planner's Copy button opens a dialog that copies
+// the VIEWED week onto a destination week picked with a native date input
+// (any date picks its containing week; defaults to today), filtered by
+// per-meal-type checkboxes (all checked). Copying only ADDS — existing
+// destination slots are never touched — and on success the app navigates to
+// the destination week so the result is visible.
 
-const TGT_SAT = '2026-06-06';   // viewed week
-const SRC_SAT = '2026-05-30';   // last week (the default source)
-const OLD_SAT = '2026-05-23';   // two weeks back (a custom source)
+const SRC_SAT = '2026-05-30';   // viewed (source) week — has slots
+const DST_SAT = '2026-06-06';   // destination week
 
 function meal(id, name, type) {
     return {
@@ -45,14 +46,12 @@ async function seed(page) {
             meal('lib-s', 'Yogurt', 'snack')
         ],
         slots: [
-            // Source week (last week): Sat breakfast+snack, Mon lunch, Fri dinner.
+            // Viewed (source) week: Sat breakfast+snack, Mon lunch, Fri dinner.
             slot('s1', 'lib-b', '2026-05-30', 'breakfast', 0),
             slot('s2', 'lib-s', '2026-05-30', 'snack', 0),
             slot('s3', 'lib-l', '2026-06-01', 'lunch', 0),
             slot('s4', 'lib-d', '2026-06-05', 'dinner', 0),
-            // Two weeks back: one dinner (for the custom-source test).
-            slot('s5', 'lib-l', '2026-05-23', 'dinner', 0),
-            // Target week already has a Saturday dinner — copy must keep it.
+            // Destination week already has a Saturday dinner — copy must keep it.
             slot('t1', 'lib-d', '2026-06-06', 'dinner', 0)
         ]
     });
@@ -62,35 +61,45 @@ function section(page, date, type) {
     return page.locator('.meal-section[data-date="' + date + '"][data-meal-type="' + type + '"] .slot-card');
 }
 
-test('Copy opens a dialog defaulting to last week with all meal types checked', async ({ page }) => {
+test('Copy opens a dialog defaulting to today with all meal types checked', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
 
     await page.locator('.week-nav-copy').click();
     const dialog = page.locator('#copy-dialog');
     await expect(dialog).toBeVisible();
 
-    await expect(dialog.locator('input[type="date"]')).toHaveValue(SRC_SAT);
-    await expect(dialog.locator('.copy-source-week')).toHaveText(/Sat 5\/30/);
+    // Destination defaults to today's local date (the current week).
+    const todayIso = await page.evaluate(() => {
+        const d = new Date();
+        const p = n => (n < 10 ? '0' : '') + n;
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    });
+    await expect(dialog.locator('input[type="date"]')).toHaveValue(todayIso);
+    await expect(dialog.locator('.copy-dest-week')).toHaveText(/Week of/);
     for (const t of ['breakfast', 'lunch', 'dinner', 'snack']) {
         await expect(dialog.locator('input[name="copy-type"][value="' + t + '"]')).toBeChecked();
     }
 });
 
-test('copying all types lands every slot on the matching weekday and keeps existing slots', async ({ page }) => {
+test('copying all types lands the viewed week on the destination weekdays, keeps existing slots, and navigates there', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
 
     await page.locator('.week-nav-copy').click();
+    await page.locator('#copy-dialog input[type="date"]').fill(DST_SAT);
     await page.locator('#copy-dialog .copy-submit').click();
-    await expect(page.locator('#copy-dialog')).not.toBeVisible();
+
+    // Success navigates to the destination week.
+    await expect(page).toHaveURL(/date=2026-06-06/);
+    await expect(page.locator('.week-nav-label')).toHaveText('Week of Sat 6/6');
 
     await expect(section(page, '2026-06-06', 'breakfast')).toHaveText(/Oatmeal/);
     await expect(section(page, '2026-06-06', 'snack')).toHaveText(/Yogurt/);
     await expect(section(page, '2026-06-08', 'lunch')).toHaveText(/Chicken Wrap/);
     await expect(section(page, '2026-06-12', 'dinner')).toHaveText(/Pasta/);
     // Only adds: the pre-existing Saturday dinner is still there, plus nothing
-    // else landed on it (source had no Saturday dinner).
+    // else landed on it (the source had no Saturday dinner).
     await expect(section(page, '2026-06-06', 'dinner')).toHaveCount(1);
 
     // Persisted, not just rendered.
@@ -100,15 +109,16 @@ test('copying all types lands every slot on the matching weekday and keeps exist
 
 test('unchecking meal types copies only the checked ones', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
 
     await page.locator('.week-nav-copy').click();
     const dialog = page.locator('#copy-dialog');
+    await dialog.locator('input[type="date"]').fill(DST_SAT);
     for (const t of ['lunch', 'dinner', 'snack']) {
         await dialog.locator('input[name="copy-type"][value="' + t + '"]').uncheck();
     }
     await dialog.locator('.copy-submit').click();
-    await expect(dialog).not.toBeVisible();
+    await expect(page).toHaveURL(/date=2026-06-06/);
 
     await expect(section(page, '2026-06-06', 'breakfast')).toHaveText(/Oatmeal/);
     await expect(section(page, '2026-06-06', 'snack')).toHaveCount(0);
@@ -116,46 +126,45 @@ test('unchecking meal types copies only the checked ones', async ({ page }) => {
     await expect(section(page, '2026-06-12', 'dinner')).toHaveCount(0);
 });
 
-test('picking any date selects its containing week as the source', async ({ page }) => {
+test('picking any date selects its containing week as the destination', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
 
     await page.locator('.week-nav-copy').click();
     const dialog = page.locator('#copy-dialog');
-    // A mid-week date (Wed 5/27) snaps to the week of Sat 5/23.
-    await dialog.locator('input[type="date"]').fill('2026-05-27');
-    await expect(dialog.locator('.copy-source-week')).toHaveText(/Sat 5\/23/);
+    // A mid-week date (Wed 6/10) snaps to the week of Sat 6/6.
+    await dialog.locator('input[type="date"]').fill('2026-06-10');
+    await expect(dialog.locator('.copy-dest-week')).toHaveText(/Sat 6\/6/);
     await dialog.locator('.copy-submit').click();
-    await expect(dialog).not.toBeVisible();
 
-    // s5 was a Saturday dinner two weeks back → lands on Sat 6/6 after the
-    // existing dinner.
-    const satDinner = section(page, '2026-06-06', 'dinner');
-    await expect(satDinner).toHaveCount(2);
-    await expect(satDinner.nth(1)).toHaveText(/Chicken Wrap/);
+    await expect(page).toHaveURL(/date=2026-06-06/);
+    // Source Sat dinner? None — but Fri dinner lands on Fri 6/12.
+    await expect(section(page, '2026-06-12', 'dinner')).toHaveText(/Pasta/);
+    // The destination's pre-existing Saturday dinner is joined by nothing.
+    await expect(section(page, '2026-06-06', 'dinner')).toHaveCount(1);
 });
 
 test('copying the viewed week onto itself is rejected', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
 
     await page.locator('.week-nav-copy').click();
     const dialog = page.locator('#copy-dialog');
-    await dialog.locator('input[type="date"]').fill(TGT_SAT);
+    await dialog.locator('input[type="date"]').fill(SRC_SAT);
     await dialog.locator('.copy-submit').click();
 
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.copy-error')).toBeVisible();
-    await expect(section(page, '2026-06-06', 'dinner')).toHaveCount(1);
+    await expect(page).toHaveURL(/date=2026-05-30/); // stayed put
 });
 
-test('an empty source week reports there is nothing to copy', async ({ page }) => {
+test('an empty viewed week reports there is nothing to copy', async ({ page }) => {
     await seed(page);
-    await page.goto('/?list=planner&date=' + TGT_SAT);
+    await page.goto('/?list=planner&date=2026-04-04'); // empty week
 
     await page.locator('.week-nav-copy').click();
     const dialog = page.locator('#copy-dialog');
-    await dialog.locator('input[type="date"]').fill('2026-04-04'); // empty week
+    await dialog.locator('input[type="date"]').fill(DST_SAT);
     await dialog.locator('.copy-submit').click();
 
     await expect(dialog).toBeVisible();

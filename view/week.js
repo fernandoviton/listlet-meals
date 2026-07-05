@@ -459,23 +459,25 @@ var WeekView = (function() {
         }
     }
 
-    /* ===== Copy from another week ===== */
+    /* ===== Copy this week to another week ===== */
 
-    // Additive copy: source-week slots land on the matching weekdays of the
-    // viewed week, after anything already there. The native date input is the
-    // calendar control — any picked date means "the week containing it".
+    // Additive copy: the VIEWED week's slots land on the matching weekdays of
+    // a picked destination week, after anything already there. The native date
+    // input is the calendar control — any picked date means "the week
+    // containing it"; it defaults to today (the usual move: replicate a past
+    // week onto the current one). Success navigates to the destination week.
     function renderCopyDialog() {
-        var defaultSource = MealsCore.addDays(weekOf, -7); // last week
+        var defaultDest = todayIso();
         var html = '<dialog id="copy-dialog">';
         html += '<div class="picker-header">' +
-            '<span class="picker-title">Copy from another week</span>' +
+            '<span class="picker-title">Copy this week to&hellip;</span>' +
             '<button class="picker-close copy-close" type="button" aria-label="Close">&times;</button>' +
             '</div>';
         html += '<form class="copy-form" novalidate>';
-        html += '<label class="quick-add-label">Pick any day in the source week' +
-            '<input type="date" name="source" value="' + defaultSource + '">' +
+        html += '<label class="quick-add-label">Pick any day in the destination week' +
+            '<input type="date" name="dest" value="' + defaultDest + '">' +
             '</label>';
-        html += '<div class="copy-source-week">' + escapeHtml(copySourceLabel(defaultSource)) + '</div>';
+        html += '<div class="copy-dest-week">' + escapeHtml(copyWeekLabel(defaultDest)) + '</div>';
         html += '<fieldset class="copy-types">' +
             '<legend class="quick-add-label">Meals to copy</legend>';
         for (var t = 0; t < MEAL_TYPES.length; t++) {
@@ -487,13 +489,13 @@ var WeekView = (function() {
         html += '</fieldset>';
         html += '<div class="copy-error quick-add-error" hidden></div>';
         html += '<div class="quick-add-actions">' +
-            '<button type="submit" class="quick-add-submit copy-submit">Copy into this week</button>' +
+            '<button type="submit" class="quick-add-submit copy-submit">Copy this week there</button>' +
             '</div>';
         html += '</form></dialog>';
         return html;
     }
 
-    function copySourceLabel(iso) {
+    function copyWeekLabel(iso) {
         if (!MealsCore.isIsoDate(iso)) return 'Pick a date';
         return 'Week of ' + ViewUtils.formatDayLabel(MealsCore.weekStart(iso));
     }
@@ -510,10 +512,10 @@ var WeekView = (function() {
         dialog.querySelector('.copy-close').addEventListener('click', function() { dialog.close(); });
         dialog.addEventListener('close', flushPendingSync);
 
-        var input = dialog.querySelector('input[name="source"]');
-        var weekEl = dialog.querySelector('.copy-source-week');
+        var input = dialog.querySelector('input[name="dest"]');
+        var weekEl = dialog.querySelector('.copy-dest-week');
         input.addEventListener('input', function() {
-            weekEl.textContent = copySourceLabel(input.value);
+            weekEl.textContent = copyWeekLabel(input.value);
         });
 
         dialog.querySelector('.copy-form').addEventListener('submit', onCopySubmit);
@@ -533,10 +535,10 @@ var WeekView = (function() {
         }
         errEl.hidden = true;
 
-        var picked = form.elements['source'].value;
-        if (!MealsCore.isIsoDate(picked)) { fail('Pick a date in the week to copy from.'); return; }
-        var srcWeek = MealsCore.weekStart(picked);
-        if (srcWeek === weekOf) { fail('That’s the week you’re viewing — pick a different one.'); return; }
+        var picked = form.elements['dest'].value;
+        if (!MealsCore.isIsoDate(picked)) { fail('Pick a date in the week to copy to.'); return; }
+        var destWeek = MealsCore.weekStart(picked);
+        if (destWeek === weekOf) { fail('That’s the week you’re viewing — pick a different one.'); return; }
 
         var types = [];
         var boxes = form.querySelectorAll('input[name="copy-type"]:checked');
@@ -546,36 +548,32 @@ var WeekView = (function() {
         submitBtn.disabled = true;
 
         // Explicit per-call range: the instance default stays bounded to the
-        // viewed week (see loadAndRender), this one fetch reads the source week.
-        var sourceItems;
+        // viewed week (see loadAndRender), this one fetch reads the
+        // destination week (its existing slots decide where copies order).
+        var destItems;
         try {
-            sourceItems = await api.fetchItems({ dateFrom: srcWeek, dateTo: MealsCore.addDays(srcWeek, 6) });
+            destItems = await api.fetchItems({ dateFrom: destWeek, dateTo: MealsCore.addDays(destWeek, 6) });
         } catch (err) {
             fail('Could not load that week.');
             return;
         }
 
-        var copies = MealsCore.copyWeekSlots(parseSlotsFrom(sourceItems), parseSlots(), srcWeek, weekOf, types);
-        if (!copies.length) { fail('Nothing to copy in that week.'); return; }
+        var copies = MealsCore.copyWeekSlots(parseSlots(), parseSlotsFrom(destItems), weekOf, destWeek, types);
+        if (!copies.length) { fail('Nothing to copy in this week.'); return; }
 
         try {
             for (var c = 0; c < copies.length; c++) {
                 await api.createItem({ content: MealsCore.serialize(copies[c]) });
             }
         } catch (err) {
-            // Some copies may already have landed — refresh so closing the
-            // dialog re-renders the true state.
-            try { items = await api.fetchItems(); } catch (err2) { /* keep local state */ }
-            pendingSyncRender = true;
-            fail('Copy failed partway — close and check the week.');
+            // Some copies may already have landed on the destination week.
+            fail('Copy failed partway — check ' + copyWeekLabel(destWeek) + '.');
             return;
         }
 
-        dialog.close();
-        try {
-            items = await api.fetchItems();
-        } catch (err) { /* keep local state; copies were persisted */ }
-        render();
+        // Show the result: navigate to the destination week (full reload,
+        // consistent with the week-nav links).
+        window.location.href = '?list=' + encodeURIComponent(api.listName) + '&date=' + destWeek;
     }
 
     /* ===== Picker (add to day) ===== */

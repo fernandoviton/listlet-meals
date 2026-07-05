@@ -799,7 +799,7 @@ dialog#recipe-dialog[open] {
     outline: 2px solid var(--tomato);
     outline-offset: -1px;
 }
-.copy-source-week {
+.copy-dest-week {
     font-family: var(--serif);
     font-style: italic;
     color: var(--tomato);
