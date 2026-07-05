@@ -45,7 +45,8 @@ A static, build-step-free vanilla-JS app on top of the `listlet-shared` starter 
 │   library.js  — MealsLibrary: make/update/index/group/   │
 │                 summarize/scale meal definitions         │
 │   slots.js    — MealsSlots: nextOrder/add/move/remove/   │
-│                 setMealType/filterSlotsByType            │
+│                 setMealType/copyWeekSlots/               │
+│                 filterSlotsByType                        │
 │   macros.js   — MealsMacros: resolveSlot, summarizeMacros│
 │   capture.js  — MealsCapture: make/parse/markProcessed   │
 │                 captures + makeSymptom                    │
@@ -124,7 +125,7 @@ Implemented across the `core/` modules and re-exported, unchanged, by the `meals
 
 - `parseContent(jsonString)` → object | `null` _(content)_
 - `serialize(obj)` → string _(content)_
-- `isIsoDate(s)`, `addDays(iso, n)`, `dayOfWeek(iso)` → `'sat'..'fri'`, `weekStart(iso)` → the Saturday on/before, `weekDates(iso)` → 7 ISO dates Sat→Fri, `dateRange(from, to)` → inclusive ISO array _(dates; pure UTC string math, no local `Date` parsing)_
+- `isIsoDate(s)`, `addDays(iso, n)`, `dayOfWeek(iso)` → `'sat'..'fri'`, `weekStart(iso)` → the Saturday on/before, `weekDates(iso)` → 7 ISO dates Sat→Fri, `daysBetween(from, to)` → signed day count, `dateRange(from, to)` → inclusive ISO array _(dates; pure UTC string math, no local `Date` parsing)_
 - `nextOrder(slots, date, mealType)` → number
 - `addSlot(weekItems, libraryMeal, date)` → `{ newSlotContent }` — meal_type comes from the library meal's `default_meal_type`; emits `{ kind, library_id, date, meal_type, order }`
 - `moveSlot(slots, id, toDate, toMealType, toIndex)` → new slot array with recompacted `order` within source and target (date, meal_type) sections
@@ -137,6 +138,7 @@ Implemented across the `core/` modules and re-exported, unchanged, by the `meals
 - `summarizeWeeklyAverages(byDate, fromIso, toIso)` → `[{ week_start, days_logged, avg }]` — buckets `byDate` into Saturday-start weeks spanning the inclusive range, averaging each macro over **days logged** (not 7), rounded to 1 decimal; empty weeks included with `avg: {}`; an empty range (from after to) → `[]`.
 - `summarizeLibrary(items)` → `[{ id, name, default_meal_type }]` sorted by name. **Excludes ad-hoc meals** (hidden from pickers/listings until promoted); `groupLibraryByType` inherits the exclusion.
 - `groupLibraryByType(items, filter)` → `[{ meal_type, meals }]` in canonical meal-type order, empty types omitted; `filter` (a meal type) restricts to one group (`'all'`/undefined = no restriction). Drives the picker's grouped/filtered render.
+- `copyWeekSlots(sourceSlots, targetSlots, fromWeek, toWeek, types)` → fresh `{ kind:'slot', library_id, date, meal_type, order }` objects: every source slot (or only those whose `meal_type` is in the `types` array; `null` = all, `[]` = none) shifted onto the matching weekday of the target week. **Additive only** — target slots are untouched and each copy's `order` continues after its target (date, meal_type) section's max, preserving source relative order. `fromWeek`/`toWeek` snap to their week starts. Powers the planner's Copy dialog.
 - `filterSlotsByType(slots, type)` — `'all'` passes through
 - `makeLibraryMeal(input)` → library `content` object `{ kind:'meal', name, recipe, default_meal_type, macros }`. Requires a non-blank `name`, defaults `default_meal_type` to `dinner` (throws on an unknown type), runs `input.recipe` through an internal `normalizeRecipe` (always a `{ ingredients, steps }` object — coerces `qty` to number/`null`, defaults `unit` to `null`, drops item-less ingredients and blank steps; a missing or non-object recipe → `{ ingredients: [], steps: [] }`), and keeps only macro keys whose value coerces to a finite number. Appends `adhoc: true` only when `input.adhoc === true` (anything else omits the key). Used by the `scripts/library.js` CLI and the planner's quick add.
 - `updateLibraryMeal(existing, changes)` → merges `changes` onto an existing parsed meal and returns a fresh `content` object. Only fields present in `changes` override; macros merge per-key (pass `''`/`null` to clear one); a `changes.recipe` flows through `normalizeRecipe` via `makeLibraryMeal`. The `adhoc` flag is preserved unless `changes.adhoc` is present (a recipe-only change does **not** clear it — promotion is CLI policy, not core policy). Validation is delegated to `makeLibraryMeal`. Lets the CLI edit a row **in place** (stable `id`) so placed week slots keep their recipe link.
@@ -193,6 +195,10 @@ End-to-end flow for the dictation → reconcile path: the iOS Shortcut opens `?l
 
 The day picker (`+` on a day header) lists promoted library meals grouped by type (`MealsCore.groupLibraryByType`). A **Quick add** button at the top — rendered before the empty-list branch so it survives an empty/filtered-out library — flips the picker body to a small form: name, meal-type select (preselected from the active filter, else dinner), and four `inputmode="decimal"` macro inputs (≥16px fonts so iOS doesn't zoom). Submit builds the meal via `MealsCore.makeLibraryMeal({..., adhoc: true})`, creates the library row, then places a slot on that day. If the slot write fails, the just-created library row is rolled back (best effort; a stranded row is recoverable via `library.js list --adhoc`). The created row is pushed into `libraryCache`/`libraryById` so the new slot resolves without a refetch. The recipe modal shows a "no recipe yet" note for ad-hoc meals and hides the scale stepper.
 
+### Copy from another week
+
+A **Copy** pill in the week-nav opens `#copy-dialog`: a native `<input type="date">` (the calendar control — any picked date means "the week containing it", defaulting to last week), a live "Week of …" label, and four meal-type checkboxes (all checked). Submit fetches the source week with an explicit per-call range (`api.fetchItems({dateFrom,dateTo})`, leaving the instance default bounded to the viewed week), runs `MealsCore.copyWeekSlots`, and creates one item per copy. The copy is **additive only** — it never removes or reorders existing slots — and re-copying appends duplicates rather than deduping (visible immediately, easy to delete). Copying the viewed week onto itself, an empty selection, or an empty source week is rejected inline (`.copy-error`). A partial-failure path refreshes items and defers the re-render to dialog close via `pendingSyncRender`.
+
 ### Day column layout
 
 Each day column renders four meal-type sections (`breakfast`, `lunch`, `dinner`, `snack`) as `.meal-section[data-day][data-meal-type]`. Slots live in their meal-type section, sorted by `order` within that section. The active filter (`all` / a specific meal type) controls which sections render. Empty sections still render so they remain valid drop targets.
@@ -245,7 +251,7 @@ This is noted alongside future work like auto meal-picking and meal-prep plannin
 
 - `tests/unit/{content,dates,library,slots,macros,capture}.test.js` — Jest, pure-function coverage of the `core/` modules (1:1 with the modules).
 - `tests/unit/view-utils.test.js` — Jest, pure-function coverage of `ViewUtils.formatMacros`, `formatQuantity`, and `renderRecipeHtml`.
-- `tests/e2e/*.spec.js` — Playwright, drives the real DOM in mock mode (seed, planner, calendar, trends, library, filter, picker, meal-type, delete, quick-add, recipe-scroll, touch-drag, capture). Date-dependent specs pin a fixed Saturday anchor (`2026-06-06`) for determinism.
+- `tests/e2e/*.spec.js` — Playwright, drives the real DOM in mock mode (seed, planner, calendar, trends, library, filter, picker, meal-type, delete, quick-add, copy-week, recipe-scroll, touch-drag, capture). Date-dependent specs pin a fixed Saturday anchor (`2026-06-06`) for determinism.
 - `npm test` / `npm run test:e2e` / `npm run test:all`.
 
 Working agreement: don't commit on red. TDD when a test can fail first — Jest for `meals-core`, Playwright for DOM/glue.

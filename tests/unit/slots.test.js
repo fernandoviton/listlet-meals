@@ -211,6 +211,107 @@ describe('MealsSlots', () => {
         });
     });
 
+    describe('copyWeekSlots', () => {
+        function s(id, date, mealType, order, libraryId) {
+            return { id: id, kind: 'slot', library_id: libraryId || ('lib-' + id),
+                     date: date, meal_type: mealType, order: order };
+        }
+        // Source week: Sat 2026-05-30 → Fri 2026-06-05. Target: Sat 2026-06-06 →.
+        const SRC_SAT = '2026-05-30';
+        const TGT_SAT = '2026-06-06';
+
+        test('copies every slot onto the same weekday of the target week', () => {
+            const source = [
+                s('a', '2026-05-30', 'breakfast', 0), // Sat
+                s('b', '2026-06-01', 'lunch', 0),     // Mon
+                s('c', '2026-06-05', 'dinner', 0)     // Fri
+            ];
+            const out = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null);
+            expect(out.map(x => x.date)).toEqual(['2026-06-06', '2026-06-08', '2026-06-12']);
+            expect(out.map(x => x.meal_type)).toEqual(['breakfast', 'lunch', 'dinner']);
+            expect(out.map(x => x.library_id)).toEqual(['lib-a', 'lib-b', 'lib-c']);
+        });
+
+        test('copies are fresh slot objects: kind slot, no id carried over', () => {
+            const out = MealsSlots.copyWeekSlots(
+                [s('a', SRC_SAT, 'dinner', 0)], [], SRC_SAT, TGT_SAT, null);
+            expect(out).toHaveLength(1);
+            expect(out[0].kind).toBe('slot');
+            expect(out[0].id).toBeUndefined();
+        });
+
+        test('null/omitted types copies all meal types; an array filters', () => {
+            const source = [
+                s('a', SRC_SAT, 'breakfast', 0),
+                s('b', SRC_SAT, 'lunch', 0),
+                s('c', SRC_SAT, 'dinner', 0),
+                s('d', SRC_SAT, 'snack', 0)
+            ];
+            expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null)).toHaveLength(4);
+            const only = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, ['breakfast', 'snack']);
+            expect(only.map(x => x.meal_type)).toEqual(['breakfast', 'snack']);
+        });
+
+        test('an empty types array copies nothing', () => {
+            const source = [s('a', SRC_SAT, 'lunch', 0)];
+            expect(MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, [])).toEqual([]);
+        });
+
+        test('only adds: orders continue after existing target-section slots', () => {
+            const source = [s('a', SRC_SAT, 'lunch', 0), s('b', SRC_SAT, 'lunch', 1)];
+            const target = [s('x', TGT_SAT, 'lunch', 0), s('y', TGT_SAT, 'lunch', 1)];
+            const out = MealsSlots.copyWeekSlots(source, target, SRC_SAT, TGT_SAT, null);
+            expect(out.map(x => x.order)).toEqual([2, 3]);
+        });
+
+        test('preserves the source relative order within a section', () => {
+            const source = [s('b', SRC_SAT, 'dinner', 1), s('a', SRC_SAT, 'dinner', 0)];
+            const out = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null);
+            expect(out.map(x => x.library_id)).toEqual(['lib-a', 'lib-b']);
+            expect(out.map(x => x.order)).toEqual([0, 1]);
+        });
+
+        test('sections are ordered independently', () => {
+            const source = [
+                s('a', SRC_SAT, 'lunch', 0),
+                s('b', '2026-06-01', 'lunch', 0),
+                s('c', SRC_SAT, 'dinner', 0)
+            ];
+            const out = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null);
+            expect(out.every(x => x.order === 0)).toBe(true);
+        });
+
+        test('snaps mid-week from/to arguments to their week starts', () => {
+            const source = [s('a', '2026-06-01', 'lunch', 0)]; // Mon of source week
+            const out = MealsSlots.copyWeekSlots(source, [], '2026-06-03', '2026-06-10', null);
+            expect(out[0].date).toBe('2026-06-08'); // Mon of target week
+        });
+
+        test('ignores non-slot rows in the source', () => {
+            const source = [
+                s('a', SRC_SAT, 'lunch', 0),
+                { id: 'sym', kind: 'symptom', text: 'headache', date: SRC_SAT }
+            ];
+            const out = MealsSlots.copyWeekSlots(source, [], SRC_SAT, TGT_SAT, null);
+            expect(out).toHaveLength(1);
+            expect(out[0].kind).toBe('slot');
+        });
+
+        test('empty source returns []', () => {
+            expect(MealsSlots.copyWeekSlots([], [], SRC_SAT, TGT_SAT, null)).toEqual([]);
+        });
+
+        test('is pure (does not mutate inputs)', () => {
+            const source = [s('a', SRC_SAT, 'lunch', 0)];
+            const target = [s('x', TGT_SAT, 'lunch', 0)];
+            const sourceCopy = JSON.parse(JSON.stringify(source));
+            const targetCopy = JSON.parse(JSON.stringify(target));
+            MealsSlots.copyWeekSlots(source, target, SRC_SAT, TGT_SAT, null);
+            expect(source).toEqual(sourceCopy);
+            expect(target).toEqual(targetCopy);
+        });
+    });
+
     describe('setMealType', () => {
         function s(id, date, order, mealType) {
             return { id: id, date: date, order: order, meal_type: mealType };

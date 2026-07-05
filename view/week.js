@@ -59,7 +59,8 @@ var WeekView = (function() {
     function isDialogOpen() {
         var recipe = document.getElementById('recipe-dialog');
         var picker = document.getElementById('picker-dialog');
-        return !!((recipe && recipe.open) || (picker && picker.open));
+        var copy = document.getElementById('copy-dialog');
+        return !!((recipe && recipe.open) || (picker && picker.open) || (copy && copy.open));
     }
 
     function flushPendingSync() {
@@ -118,11 +119,15 @@ var WeekView = (function() {
     // Keep only slots carrying a valid ISO date — the dated shape is the slot
     // shape, so anything else simply doesn't render (no legacy fallback).
     function parseSlots() {
+        return parseSlotsFrom(items);
+    }
+
+    function parseSlotsFrom(rows) {
         var slots = [];
-        for (var i = 0; i < items.length; i++) {
-            var parsed = MealsCore.parseContent(items[i].content);
+        for (var i = 0; i < rows.length; i++) {
+            var parsed = MealsCore.parseContent(rows[i].content);
             if (parsed && parsed.kind === 'slot' && MealsCore.isIsoDate(parsed.date)) {
-                parsed.id = items[i].id;
+                parsed.id = rows[i].id;
                 slots.push(parsed);
             }
         }
@@ -194,12 +199,14 @@ var WeekView = (function() {
             '</div>' +
             '<div class="picker-body"></div>' +
             '</dialog>';
+        html += renderCopyDialog();
         container.innerHTML = html;
 
         bindCardEvents();
         bindFilterEvents();
         bindAddDayEvents();
         bindDialogEvents();
+        bindCopyEvents();
     }
 
     /* ===== Week navigation ===== */
@@ -225,6 +232,7 @@ var WeekView = (function() {
                 '<a class="week-nav-arrow" href="' + list + '&date=' + next + '" aria-label="Next week">›</a>' +
             '</div>' +
             '<div class="week-nav-group week-nav-jump">' +
+                '<button type="button" class="week-nav-copy">Copy</button>' +
                 '<a class="week-nav-today" href="' + list + '">Today</a>' +
                 '<a class="week-nav-trends" href="' + list + '&view=trends&date=' + weekOf + '">Trends</a>' +
                 // Captures are calendar-independent, so the Log link drops the
@@ -449,6 +457,125 @@ var WeekView = (function() {
                 render();
             });
         }
+    }
+
+    /* ===== Copy from another week ===== */
+
+    // Additive copy: source-week slots land on the matching weekdays of the
+    // viewed week, after anything already there. The native date input is the
+    // calendar control — any picked date means "the week containing it".
+    function renderCopyDialog() {
+        var defaultSource = MealsCore.addDays(weekOf, -7); // last week
+        var html = '<dialog id="copy-dialog">';
+        html += '<div class="picker-header">' +
+            '<span class="picker-title">Copy from another week</span>' +
+            '<button class="picker-close copy-close" type="button" aria-label="Close">&times;</button>' +
+            '</div>';
+        html += '<form class="copy-form" novalidate>';
+        html += '<label class="quick-add-label">Pick any day in the source week' +
+            '<input type="date" name="source" value="' + defaultSource + '">' +
+            '</label>';
+        html += '<div class="copy-source-week">' + escapeHtml(copySourceLabel(defaultSource)) + '</div>';
+        html += '<fieldset class="copy-types">' +
+            '<legend class="quick-add-label">Meals to copy</legend>';
+        for (var t = 0; t < MEAL_TYPES.length; t++) {
+            html += '<label class="copy-type">' +
+                '<input type="checkbox" name="copy-type" value="' + MEAL_TYPES[t] + '" checked> ' +
+                MEAL_TYPE_LABELS[MEAL_TYPES[t]] +
+                '</label>';
+        }
+        html += '</fieldset>';
+        html += '<div class="copy-error quick-add-error" hidden></div>';
+        html += '<div class="quick-add-actions">' +
+            '<button type="submit" class="quick-add-submit copy-submit">Copy into this week</button>' +
+            '</div>';
+        html += '</form></dialog>';
+        return html;
+    }
+
+    function copySourceLabel(iso) {
+        if (!MealsCore.isIsoDate(iso)) return 'Pick a date';
+        return 'Week of ' + ViewUtils.formatDayLabel(MealsCore.weekStart(iso));
+    }
+
+    function bindCopyEvents() {
+        var btn = container.querySelector('.week-nav-copy');
+        var dialog = document.getElementById('copy-dialog');
+        if (!btn || !dialog) return;
+
+        btn.addEventListener('click', function() {
+            dialog.querySelector('.copy-error').hidden = true;
+            if (typeof dialog.showModal === 'function') dialog.showModal();
+        });
+        dialog.querySelector('.copy-close').addEventListener('click', function() { dialog.close(); });
+        dialog.addEventListener('close', flushPendingSync);
+
+        var input = dialog.querySelector('input[name="source"]');
+        var weekEl = dialog.querySelector('.copy-source-week');
+        input.addEventListener('input', function() {
+            weekEl.textContent = copySourceLabel(input.value);
+        });
+
+        dialog.querySelector('.copy-form').addEventListener('submit', onCopySubmit);
+    }
+
+    async function onCopySubmit(e) {
+        e.preventDefault();
+        var form = e.currentTarget;
+        var dialog = document.getElementById('copy-dialog');
+        var errEl = form.querySelector('.copy-error');
+        var submitBtn = form.querySelector('.copy-submit');
+
+        function fail(msg) {
+            errEl.textContent = msg;
+            errEl.hidden = false;
+            submitBtn.disabled = false;
+        }
+        errEl.hidden = true;
+
+        var picked = form.elements['source'].value;
+        if (!MealsCore.isIsoDate(picked)) { fail('Pick a date in the week to copy from.'); return; }
+        var srcWeek = MealsCore.weekStart(picked);
+        if (srcWeek === weekOf) { fail('That’s the week you’re viewing — pick a different one.'); return; }
+
+        var types = [];
+        var boxes = form.querySelectorAll('input[name="copy-type"]:checked');
+        for (var i = 0; i < boxes.length; i++) types.push(boxes[i].value);
+        if (!types.length) { fail('Pick at least one meal type.'); return; }
+
+        submitBtn.disabled = true;
+
+        // Explicit per-call range: the instance default stays bounded to the
+        // viewed week (see loadAndRender), this one fetch reads the source week.
+        var sourceItems;
+        try {
+            sourceItems = await api.fetchItems({ dateFrom: srcWeek, dateTo: MealsCore.addDays(srcWeek, 6) });
+        } catch (err) {
+            fail('Could not load that week.');
+            return;
+        }
+
+        var copies = MealsCore.copyWeekSlots(parseSlotsFrom(sourceItems), parseSlots(), srcWeek, weekOf, types);
+        if (!copies.length) { fail('Nothing to copy in that week.'); return; }
+
+        try {
+            for (var c = 0; c < copies.length; c++) {
+                await api.createItem({ content: MealsCore.serialize(copies[c]) });
+            }
+        } catch (err) {
+            // Some copies may already have landed — refresh so closing the
+            // dialog re-renders the true state.
+            try { items = await api.fetchItems(); } catch (err2) { /* keep local state */ }
+            pendingSyncRender = true;
+            fail('Copy failed partway — close and check the week.');
+            return;
+        }
+
+        dialog.close();
+        try {
+            items = await api.fetchItems();
+        } catch (err) { /* keep local state; copies were persisted */ }
+        render();
     }
 
     /* ===== Picker (add to day) ===== */

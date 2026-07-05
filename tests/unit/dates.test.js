@@ -98,6 +98,26 @@ describe('MealsDates', () => {
         });
     });
 
+    describe('daysBetween', () => {
+        test('counts days from → to', () => {
+            expect(MealsDates.daysBetween('2026-06-06', '2026-06-13')).toBe(7);
+            expect(MealsDates.daysBetween('2026-06-06', '2026-06-07')).toBe(1);
+        });
+
+        test('same day is zero', () => {
+            expect(MealsDates.daysBetween('2026-06-06', '2026-06-06')).toBe(0);
+        });
+
+        test('from after to is negative', () => {
+            expect(MealsDates.daysBetween('2026-06-13', '2026-06-06')).toBe(-7);
+        });
+
+        test('crosses month and year boundaries', () => {
+            expect(MealsDates.daysBetween('2026-05-30', '2026-06-06')).toBe(7);
+            expect(MealsDates.daysBetween('2026-12-26', '2027-01-02')).toBe(7);
+        });
+    });
+
     describe('dateRange', () => {
         test('inclusive range of ISO dates', () => {
             expect(MealsDates.dateRange('2026-06-06', '2026-06-09')).toEqual([
