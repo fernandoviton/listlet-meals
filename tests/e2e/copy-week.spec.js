@@ -82,6 +82,27 @@ test('Copy opens a dialog defaulting to today with all meal types checked', asyn
     }
 });
 
+test('the destination label flags the current week and the viewed week without opening the picker', async ({ page }) => {
+    await seed(page);
+    await page.goto('/?list=planner&date=' + SRC_SAT);
+
+    await page.locator('.week-nav-copy').click();
+    const dialog = page.locator('#copy-dialog');
+    const label = dialog.locator('.copy-dest-week');
+
+    // Default destination is today → flagged as this week, at a glance.
+    await expect(label).toHaveText(/this week/);
+
+    // Some other week → plain label, no marker.
+    await dialog.locator('input[type="date"]').fill(DST_SAT);
+    await expect(label).toHaveText(/Week of Sat 6\/6/);
+    await expect(label).not.toHaveText(/this week/);
+
+    // The viewed week → warned before submitting (it would be rejected).
+    await dialog.locator('input[type="date"]').fill(SRC_SAT);
+    await expect(label).toHaveText(/viewing/);
+});
+
 test('copying all types lands the viewed week on the destination weekdays, keeps existing slots, and navigates there', async ({ page }) => {
     await seed(page);
     await page.goto('/?list=planner&date=' + SRC_SAT);

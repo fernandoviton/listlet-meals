@@ -495,9 +495,16 @@ var WeekView = (function() {
         return html;
     }
 
+    // The at-a-glance answer to "which week did I just pick?" — flags the
+    // current week (the default) and the viewed week (which submit rejects)
+    // so neither needs opening the date picker to recognize.
     function copyWeekLabel(iso) {
         if (!MealsCore.isIsoDate(iso)) return 'Pick a date';
-        return 'Week of ' + ViewUtils.formatDayLabel(MealsCore.weekStart(iso));
+        var week = MealsCore.weekStart(iso);
+        var label = 'Week of ' + ViewUtils.formatDayLabel(week);
+        if (week === weekOf) return label + ' — the week you’re viewing';
+        if (week === MealsCore.weekStart(todayIso())) return label + ' — this week';
+        return label;
     }
 
     function bindCopyEvents() {
