@@ -14,6 +14,7 @@ var MealsCore = (function() {
     var Slots   = isNode ? require('./core/slots')   : MealsSlots;
     var Macros  = isNode ? require('./core/macros')  : MealsMacros;
     var Capture = isNode ? require('./core/capture') : MealsCapture;
+    var Lists   = isNode ? require('./core/lists')   : MealsLists;
 
     return {
         // content
@@ -52,7 +53,17 @@ var MealsCore = (function() {
         parseCaptures: Capture.parseCaptures,
         isProcessed: Capture.isProcessed,
         markProcessed: Capture.markProcessed,
-        makeSymptom: Capture.makeSymptom
+        makeSymptom: Capture.makeSymptom,
+        // lists (per-list metadata: type + soft delete)
+        META_LIST: Lists.META_LIST,
+        LIST_TYPES: Lists.LIST_TYPES,
+        inferListType: Lists.inferListType,
+        makeListMeta: Lists.makeListMeta,
+        parseListMetas: Lists.parseListMetas,
+        setListDeleted: Lists.setListDeleted,
+        mergeLists: Lists.mergeLists,
+        partitionLists: Lists.partitionLists,
+        resolveListType: Lists.resolveListType
     };
 })();
 

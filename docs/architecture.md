@@ -10,8 +10,9 @@ A static, build-step-free vanilla-JS app on top of the `listlet-shared` starter 
 - `?list=<calendar>` — any non-`library` name is an independent calendar of planned slots on a **real, dated** Saturday-start week. `?date=YYYY-MM-DD` anchors which week renders (default: today); prev/next nav rewrites it. All calendars are structurally identical — there is **no default/privileged name**; a `?list=` is always explicit (Home shows the picker when it's absent).
 - `?list=<calendar>&view=trends[&date=][&range=2|4|12]` — read-only trends (calories/protein per day + weekly averages) for that calendar.
 - `?list=capture` — the raw voice/quick-capture log (the other special list). See "Voice capture" below.
+- no `?list=` — the Home page (`view/home.js`, **not** `shared/home.js`): create a list with an explicit type, browse existing lists with type badges (sorted calendars → library → capture, then name), and a collapsed "Deleted lists" section (soft delete / restore). See "List metadata" below.
 
-`index.html` boots in this order: shared infra (`shared/*.js`) → `core/{content,dates,library,slots,macros,capture}.js` → `meals-core.js` (facade) → `view/utils.js` → `view/library.js` → `view/week.js` → `view/trends.js` → `view/captures.js` → `app.js` → an inline `App.stashPendingCaptureFromUrl()` (pre-auth) → `Auth.init` callback that renders `Header`, runs `App.ensureMockSeed`, redirects to `?list=capture` if a capture is pending and we're elsewhere, then either `App.init` (when a list is in the URL) or `Home.render`. `App.init` reads `?view=`: `trends` → `TrendsView.init`; otherwise it dispatches to `CapturesView.init` (`capture`), `LibraryView.init` (`library`), or `WeekView.init` (any other name).
+`index.html` boots in this order: shared infra (`shared/*.js`) → `core/{content,dates,library,slots,macros,capture}.js` → `meals-core.js` (facade) → `view/utils.js` → `view/library.js` → `view/week.js` → `view/trends.js` → `view/captures.js` → `app.js` → an inline `App.stashPendingCaptureFromUrl()` (pre-auth) → `Auth.init` callback that renders `Header`, runs `App.ensureMockSeed`, redirects to `?list=capture` if a capture is pending and we're elsewhere, then either `App.init` (when a list is in the URL) or `HomeView.render` (`shared/home.js` still ships but is not booted). `App.init` reads `?view=`: `trends` → `TrendsView.init`; otherwise it resolves the list's **type** (the stored `_lists` meta wins; a list without a meta row — or a failed meta fetch — falls back to name inference: `library`/`capture` by name, else calendar) and dispatches to `CapturesView.init`, `LibraryView.init`, or `WeekView.init`.
 
 ## Layers and boundaries
 
@@ -23,6 +24,9 @@ A static, build-step-free vanilla-JS app on top of the `listlet-shared` starter 
 │               and owns the one-time mock-mode seed.      │
 ├──────────────────────────────────────────────────────────┤
 │ view/                                                    │
+│   home.js     — HomeView: landing page (no ?list=).      │
+│                 Create list w/ type, badges, soft        │
+│                 delete + restore (replaces shared/home)  │
 │   library.js  — LibraryView: renders ?list=library       │
 │   week.js     — WeekView: any non-library ?list=         │
 │                 (dated planner, drag-and-drop, picker)   │
@@ -50,6 +54,8 @@ A static, build-step-free vanilla-JS app on top of the `listlet-shared` starter 
 │   macros.js   — MealsMacros: resolveSlot, summarizeMacros│
 │   capture.js  — MealsCapture: make/parse/markProcessed   │
 │                 captures + makeSymptom                    │
+│   lists.js    — MealsLists: list metadata (type + soft   │
+│                 delete) via the hidden `_lists` list     │
 │ meals-core.js — thin facade re-exporting the flat        │
 │                 MealsCore object the views/CLI call.     │
 │                 Required by Jest, attached to            │
@@ -113,6 +119,12 @@ Notes:
 ```
 The raw voice/quick-capture log. Captures are stored **verbatim** — `text` is the dictated string, `at` the event time (ISO 8601, or `null`), `source` is `"shortcut" | "web" | "cli"`. The capture path does no interpretation; `processed_at` is `null` until the reconcile step lands the content and stamps an outcome `note`. Captures carry no `date`, so `slot_date` is `NULL` and they're excluded from calendar/trends range fetches. See "Voice capture" + [`docs/voice-capture.md`](voice-capture.md).
 
+**List metadata** (`?list=_lists` — hidden, never rendered as a page):
+```js
+{ kind: "list_meta", list: "<name>", type: "calendar"|"library"|"capture", deleted_at: null | "<iso>" }
+```
+Lists have no table of their own — a list is a distinct `list_name` across item rows, so per-list properties live as one `list_meta` item per list in the hidden **`_lists`** list (no DB migration; same content-only model, works identically in mock mode). `type` drives the Home badge/sort **and** the `App.init` view dispatch (so a list created as e.g. type `capture` renders as a capture log regardless of its name); `deleted_at` is the soft-delete stamp (Home hides deleted lists behind a collapsed "Deleted lists" section with restore — the underlying item rows are untouched, and a direct `?list=` URL still opens a deleted list). A list with **no** meta row (all pre-feature lists) behaves exactly as before: name-inferred type, not deleted. A meta row also anchors a still-empty list, so a freshly created list survives on Home before its first item. `mergeLists` excludes `_lists` itself from Home; the first meta wins on a duplicated `list` name.
+
 **Symptom item content** (a reconcile output, written onto a calendar `?list=`):
 ```js
 { kind: "symptom", text, date, at, category, severity }
@@ -152,6 +164,17 @@ From `core/capture.js` (`MealsCapture`; covered by `tests/unit/capture.test.js`)
 - `markProcessed(capture, { at, note? })` → non-mutating copy with `processed_at` stamped and an optional outcome `note`.
 - `makeSymptom({ text, date, at?, category?, severity? })` → `{ kind:'symptom', … }`; requires non-blank `text` + a valid ISO `date`, coerces `severity` to a finite number or `null`.
 
+From `core/lists.js` (`MealsLists`; covered by `tests/unit/lists.test.js`):
+
+- `META_LIST` = `'_lists'`, `LIST_TYPES` = `['calendar','library','capture']` (also the Home sort order).
+- `inferListType(name)` → `'library'` / `'capture'` for those exact names, else `'calendar'`.
+- `makeListMeta({ list, type? })` → `{ kind:'list_meta', list, type, deleted_at:null }`; trims/requires `list`, rejects the reserved `_lists` name and unknown types; `type` defaults from `inferListType`.
+- `parseListMetas(items)` → parsed metas with row `id` attached (`kind:'list_meta'` only; first meta wins per name; null input → `[]`).
+- `setListDeleted(meta, at)` → non-mutating copy with `deleted_at` set to the ISO string, or `null` to restore.
+- `mergeLists(lists, metas)` → one view model per list `{ name, type, deleted_at, meta_id, count, updated_at }`: joins `createApi.getAllLists()` output with metas, hides `_lists`, includes meta-only (empty) lists with `count: 0`; a meta-less list gets inferred type + not-deleted. Tolerates null inputs.
+- `partitionLists(merged)` → `{ active, deleted }`, each sorted by `LIST_TYPES` order then case-insensitive name.
+- `resolveListType(name, metas)` → the stored meta type (if valid) else `inferListType(name)`. Drives `App.init` dispatch.
+
 ## `ViewUtils` surface
 
 Defined in `view/utils.js`. Pure presentation helpers, covered by `tests/unit/view-utils.test.js`.
@@ -166,7 +189,7 @@ Defined in `view/utils.js`. Pure presentation helpers, covered by `tests/unit/vi
 
 A thin shell:
 
-- `App.init(el, listName)` — creates the per-list `api`, then reads `?view=`: `trends` → `TrendsView.init` (the trends view reads a planner list, so this is gated before the list branch; `?list=library&view=trends` is harmless-empty). Otherwise dispatches to `WeekView.init` (any non-`library` list) or `LibraryView.init`. The planner is **not** tied to any particular name; any non-library `?list=` renders a planner, so all in-view nav links must carry the *current* `api.listName`, never a literal name.
+- `App.init(el, listName)` — creates the per-list `api`, then reads `?view=`: `trends` → `TrendsView.init` (the trends view reads a planner list, so this is gated before the list branch; `?list=library&view=trends` is harmless-empty). Otherwise it is **async**: it fetches the `_lists` metas and dispatches by `MealsCore.resolveListType(listName, metas)` — `capture` → `CapturesView`, `library` → `LibraryView`, else `WeekView` — so a stored type overrides name inference (a failed meta fetch degrades to `inferListType`). The planner is **not** tied to any particular name; any calendar-typed `?list=` renders a planner, so all in-view nav links must carry the *current* `api.listName`, never a literal name.
 - `App.ensureMockSeed()` — one-time `DEMO_LIBRARY` insert when running in mock mode with an empty library. Called from `index.html` before any view init.
 - Capture plumbing: `App.stashPendingCaptureFromUrl()` (run inline pre-`Auth.init`) reads `?text=&at=&source=` and, if `text` is present, stashes `{text, at, source}` to `localStorage` then strips those params via `history.replaceState` (so a reload can't double-capture). It runs before auth so the stash survives the OAuth redirect (which drops the query string). `App.hasPendingCapture()` peeks; `App.takePendingCapture()` reads-and-clears atomically. The boot routes a pending capture to `?list=capture` when not already there; `CapturesView` does the actual insert + UI feedback.
 
@@ -184,6 +207,8 @@ Each `*View.init(container, api)` module:
 `WeekView` additionally fetches the library alongside the week on boot (`loadAndRender`, in parallel) and keeps a `libraryCache` + a `libraryById` map (`MealsCore.indexLibrary`). Before fetching it calls `api.setDateRange(weekDates[0], weekDates[6])` so the slot fetch — and Sync's later arg-less refresh — is **bounded to the visible week** via the `slot_date` column (no ~1000-row cap exposure). Nav is a full page reload, so the range is recomputed per load; the library fetch is left unbounded. The map drives the live join for slot names, macros, and day totals; `libraryCache` also feeds the picker and the recipe modal's `getLibraryMeal`. `libraryById` is initialized to `{}` (not null) so a realtime `Sync`-triggered `render()` that fires before the library load resolves slots to fallbacks instead of crashing. It resolves a module-level `weekOf` once in `init` (from `?date=` validated via `isIsoDate`, else `localIsoDate(new Date())`, snapped to `weekStart`); `render` iterates `weekDates(weekOf)`, tags columns/sections/summaries with `data-date`, marks today's column `.today`, and renders a week-nav bar (`‹` / `Week of …` / `›` plain links that rewrite `?date=`, plus **Today** and **Trends**). Every nav link carries the current `?list=` (`api.listName`, URL-encoded), not a hardcoded name, so the planner stays on whatever list it was opened under. A `Sync` re-render keeps the same `weekOf` (module state).
 
 `TrendsView` is **read-only** (no `Sync`). It resolves `weekOf` + `range` (∈ 2|4|12, default 4) from the URL, fetches the week + library in parallel (the slot fetch bounded to the range window via `api.fetchItems({dateFrom,dateTo})`, the same `rangeWindow()` used by `render`), builds `summarizeMacrosByDate`, and renders range pills (links), a back-to-planner link (all carrying the current `?list=`, not a hardcoded name), two inline-SVG bar charts (`cal`/`protein` per day, scaled to the range max), and a `summarizeWeeklyAverages` table. The SVG fills width via `preserveAspectRatio="none"` (non-uniform scale) so it holds **bars only**; the Saturday tick labels render as HTML in a sibling `.trends-axis` row, each positioned at its bar's center percentage, so glyphs never stretch with the chart. The range ends at the anchored week's Friday and extends `range` Saturdays back.
+
+`HomeView` renders the landing page (no `?list=`; called with just a container, no `api`/`Sync` — it builds its own `createApi(MealsCore.META_LIST)`). It fetches `createApi.getAllLists()` + the `_lists` items in parallel, merges via `MealsCore.mergeLists`/`partitionLists`, and renders: a create form (name + type `<select>` from `LIST_TYPES` — creating writes a `list_meta` item then navigates to the new list; an existing active name just opens; a deleted name errors "restore it instead"), the open-by-name box, active list rows (link, type badge, count, updated date, **Delete**), and — only when non-empty — a `<details class="home-deleted">` section listing deleted lists with **Restore** (expanded state survives re-render). Delete/restore rewrite the meta item's `deleted_at` via `MealsCore.setListDeleted` (a legacy list with no meta row gets one created on first delete), then refetch + re-render.
 
 `CapturesView` renders `?list=capture`, the raw capture log. It owns the manual capture box (a textarea → `MealsCore.makeCapture({ source:'web' })` → `api.createItem`) and `flushPending()`, which inserts a Shortcut/redirect-stashed capture (via `App.takePendingCapture()`) with inline status (`Saving…` / `✓ Captured` / error + Retry — the retry holds the capture object in memory, so a transient failure isn't lost). It wires `Sync` for cross-tab refresh and renders captures via `MealsCore.parseCaptures` newest-first, each with a `new`/`reconciled` badge and (when processed) its outcome note. It does **no** interpretation — that's the reconcile CLI/skill.
 
@@ -249,9 +274,9 @@ This is noted alongside future work like auto meal-picking and meal-prep plannin
 
 ## Tests
 
-- `tests/unit/{content,dates,library,slots,macros,capture}.test.js` — Jest, pure-function coverage of the `core/` modules (1:1 with the modules).
+- `tests/unit/{content,dates,library,slots,macros,capture,lists}.test.js` — Jest, pure-function coverage of the `core/` modules (1:1 with the modules).
 - `tests/unit/view-utils.test.js` — Jest, pure-function coverage of `ViewUtils.formatMacros`, `formatQuantity`, and `renderRecipeHtml`.
-- `tests/e2e/*.spec.js` — Playwright, drives the real DOM in mock mode (seed, planner, calendar, trends, library, filter, picker, meal-type, delete, quick-add, copy-week, recipe-scroll, touch-drag, capture). Date-dependent specs pin a fixed Saturday anchor (`2026-06-06`) for determinism.
+- `tests/e2e/*.spec.js` — Playwright, drives the real DOM in mock mode (seed, planner, calendar, trends, library, filter, picker, meal-type, delete, quick-add, copy-week, recipe-scroll, touch-drag, capture, home). Date-dependent specs pin a fixed Saturday anchor (`2026-06-06`) for determinism.
 - `npm test` / `npm run test:e2e` / `npm run test:all`.
 
 Working agreement: don't commit on red. TDD when a test can fail first — Jest for `meals-core`, Playwright for DOM/glue.
@@ -267,9 +292,11 @@ Working agreement: don't commit on red. TDD when a test can fail first — Jest 
 | `core/slots.js` | `MealsSlots` — slot ordering + add/move/remove/retype |
 | `core/macros.js` | `MealsMacros` — slot→library join, macro summaries |
 | `core/capture.js` | `MealsCapture` — make/parse/markProcessed captures + makeSymptom |
+| `core/lists.js` | `MealsLists` — list metadata: type + soft delete via the hidden `_lists` list |
 | `meals-core.js` | Thin facade re-exporting the flat `MealsCore` object |
 | `app.js` | Shell: dispatch by `?list=`, mock-mode seed, capture stash/flush |
 | `view/utils.js` | `ViewUtils` — shared view-layer helpers (`formatMacros`, `formatQuantity`, `renderRecipeHtml`) |
+| `view/home.js` | `HomeView` — landing page: create w/ type, badges, soft delete/restore |
 | `view/library.js` | `LibraryView` — renders `?list=library` |
 | `view/week.js` | `WeekView` — renders any non-`library` `?list=` calendar (dated grid, drag, picker, cards, week-nav) |
 | `view/trends.js` | `TrendsView` — read-only `?view=trends` (charts + weekly averages) |
