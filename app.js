@@ -2,7 +2,7 @@
 // and owns the one-time mock-mode seed of the library.
 
 var App = (function() {
-    function init(el, listName) {
+    async function init(el, listName) {
         var api = createApi(listName);
         // The trends view reads the week list, so it's gated on ?view=trends
         // before the list branch. (?list=library&view=trends is harmless-empty.)
@@ -11,11 +11,20 @@ var App = (function() {
             TrendsView.init(el, api);
             return;
         }
-        if (listName === 'capture') {
-            CapturesView.init(el, api);
-            return;
+        // Dispatch by list type: the stored `_lists` meta wins, so a list
+        // created as e.g. type "capture" renders as one regardless of its name;
+        // a list with no meta row falls back to name inference (library/capture
+        // by name, else calendar). A failed meta fetch degrades the same way.
+        var type;
+        try {
+            var metaItems = await createApi(MealsCore.META_LIST).fetchItems();
+            type = MealsCore.resolveListType(listName, MealsCore.parseListMetas(metaItems));
+        } catch (e) {
+            type = MealsCore.inferListType(listName);
         }
-        if (listName === 'library') {
+        if (type === 'capture') {
+            CapturesView.init(el, api);
+        } else if (type === 'library') {
             LibraryView.init(el, api);
         } else {
             WeekView.init(el, api);

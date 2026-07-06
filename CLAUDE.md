@@ -12,7 +12,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full architecture ref
 
 ## Data model — the library + calendar lists
 
-The shared API persists `content` only. Data lives in named lists (via `?list=`), each item storing JSON in its `content`. Two list names are special — **`library`** renders the library view and **`capture`** renders the raw voice/quick-capture log (see "Voice capture" below) — and **every other `?list=` is an independent calendar**: a planner of dated slots. All calendars are structurally identical and there is **no default/privileged calendar name** — a `?list=` must always be given explicitly (the app shows the Home list-picker when it's absent). So there are two *kinds* of list (one special `library`, plus any number of calendars), not two fixed lists:
+The shared API persists `content` only. Data lives in named lists (via `?list=`), each item storing JSON in its `content`. Three list names are special — **`library`** renders the library view, **`capture`** renders the raw voice/quick-capture log (see "Voice capture" below), and hidden **`_lists`** stores per-list metadata (type + soft delete, see below) — and **every other `?list=` is an independent calendar**: a planner of dated slots. All calendars are structurally identical and there is **no default/privileged calendar name** — a `?list=` must always be given explicitly (the app shows the Home list-picker when it's absent). A list's *kind* is its **type** (`calendar` | `library` | `capture`), stored in `_lists` and chosen at creation on the Home page; a list with no meta row falls back to name inference (`library`/`capture` by exact name, else calendar):
 
 - `?list=library` — meal definitions (the one special, shared list)
   ```
@@ -41,6 +41,12 @@ Slots store **no name/macros snapshot**. A calendar page fetches its own list pl
   ```
   Captures are stored **verbatim** (dictated `text` + event time `at`); the capture path does **no** parsing or macro math. `processed_at` is null until a later [reconcile step](docs/voice-capture.md) turns the raw text into structured data (meal slots, library recipes, symptom rows) and stamps it with an outcome `note`. The iOS Shortcut opens `?list=capture&text=…&at=…`; the page piggybacks on the existing Google session (no endpoint/secret), stashing the capture pre-auth so it survives the OAuth redirect. Captures have no `date`, so `slot_date` is NULL and they're excluded from calendar/trends range fetches. Reconciled **symptoms** land on a calendar as `{ kind: "symptom", text, date, at, category, severity }` rows. See [`docs/voice-capture.md`](docs/voice-capture.md) and the `/reconcile-captures` skill.
 
+- `?list=_lists` — hidden list-metadata list, never rendered as a page.
+  ```
+  { kind: "list_meta", list, type: "calendar"|"library"|"capture", deleted_at: null|<iso> }
+  ```
+  One item per named list. `type` drives the Home badge/sort **and** `App.init`'s view dispatch (stored type beats name inference, so a list created as type `capture` renders as a capture log whatever its name); `deleted_at` is the **soft delete** stamp — Home hides deleted lists behind a collapsed "Deleted lists" section with restore, item rows are untouched, and a direct URL still opens the list. Lists with no meta row (all pre-feature lists) behave exactly as before: name-inferred type, not deleted. The Home page is `view/home.js` (`HomeView`), not `shared/home.js` (still shipped, no longer booted); logic in `core/lists.js` (`MealsLists`).
+
 The week renders 7 columns (Sat→Fri) for the week containing `?date=`; prev/next nav rewrites the param, **Today** drops it, **Trends** opens the trends view. There is **no migration / legacy support** — the dated shape is the slot shape; `parseSlots` keeps only slots with a valid `date`.
 
 **Trends** (`?list=<calendar>&view=trends[&date=][&range=2|4|12]`; calendar defaults to `week`): a read-only view ([`view/trends.js`](view/trends.js)) charting calories/protein per day and a weekly-averages table over the last `range` weeks (default 4), ending at the anchored week. Averages divide by *days logged*, not 7. Any macro field may be `null` / absent.
@@ -60,7 +66,8 @@ The week renders 7 columns (Sat→Fri) for the week containing `?date=`; prev/ne
   - `core/slots.js` (`MealsSlots`) — nextOrder, addSlot, moveSlot, removeSlot, setMealType, copyWeekSlots, filterSlotsByType (all keyed on `date`)
   - `core/macros.js` (`MealsMacros`) — resolveSlot, summarizeMacros, summarizeMacrosByDate, summarizeWeeklyAverages
   - `core/capture.js` (`MealsCapture`) — makeCapture, parseCaptures, isProcessed, markProcessed, makeSymptom
-  Index-html script order: content → dates → library → slots → macros → capture → meals-core (facade) → views. Each module has a 1:1 test (`tests/unit/{content,dates,library,slots,macros,capture}.test.js`).
+  - `core/lists.js` (`MealsLists`) — inferListType, makeListMeta, parseListMetas, setListDeleted, mergeLists, partitionLists, resolveListType (list type + soft delete via the hidden `_lists` list)
+  Index-html script order: content → dates → library → slots → macros → capture → lists → meals-core (facade) → views. Each module has a 1:1 test (`tests/unit/{content,dates,library,slots,macros,capture,lists}.test.js`).
 - `app.js` — DOM/render/event-wiring. Calls into `MealsCore` for every state transformation.
 - `app.css` — styles.
 - `shared/` — Shared infrastructure. **Do not edit.**

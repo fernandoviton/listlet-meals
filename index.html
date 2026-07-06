@@ -61,8 +61,10 @@
     <script src="core/slots.js"></script>
     <script src="core/macros.js"></script>
     <script src="core/capture.js"></script>
+    <script src="core/lists.js"></script>
     <script src="meals-core.js"></script>
     <script src="view/utils.js"></script>
+    <script src="view/home.js"></script>
     <script src="view/library.js"></script>
     <script src="view/week.js"></script>
     <script src="view/trends.js"></script>
@@ -95,7 +97,7 @@
             if (hasExplicitListName()) {
                 App.init(document.getElementById('app'), getListName());
             } else {
-                Home.render(document.getElementById('app'));
+                HomeView.render(document.getElementById('app'));
             }
         });
 

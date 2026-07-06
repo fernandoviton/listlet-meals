@@ -1470,3 +1470,95 @@ dialog#recipe-dialog[open] {
     border-left: 2px solid var(--line);
     padding-left: 0.6rem;
 }
+
+/* ---- Home: create form, type badges, soft-deleted lists ---- */
+
+.home-create {
+    display: flex;
+    gap: 8px;
+}
+.home-create-name { flex: 1; }
+.home-create-type {
+    font-family: var(--sans);
+    text-transform: capitalize;
+}
+.home-create-error {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    color: var(--tomato-2);
+}
+
+.home-list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.home-list-item a { flex: 1; gap: 10px; justify-content: flex-start; }
+.home-list-info {
+    margin-left: auto;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+}
+.home-list-count {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.home-type-badge {
+    font-family: var(--sans);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    background: var(--teal);
+    color: #fff;
+    flex: none;
+}
+.home-type-library { background: var(--olive); }
+.home-type-capture { background: var(--mustard); }
+
+.home-list-delete,
+.home-list-restore {
+    font-family: var(--sans);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+}
+.home-list-delete:hover { color: var(--tomato-2); border-color: var(--tomato-2); }
+.home-list-restore:hover { color: var(--olive); border-color: var(--olive); }
+
+.home-deleted {
+    margin-top: 28px;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 10px;
+}
+.home-deleted summary {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+.home-deleted-items {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+}
+.home-deleted-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--muted);
+}
+.home-deleted-item .home-list-name { text-decoration: line-through; }
+.home-deleted-item .home-list-restore { margin-left: auto; }
