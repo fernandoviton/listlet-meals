@@ -329,6 +329,21 @@ describe('MealsSlots', () => {
             expect(MealsSlots.copyWeekSlots([], [], SRC_SAT, TGT_SAT, null)).toEqual([]);
         });
 
+        test('copies carry the source slot overrides as a fresh copy', () => {
+            const src = s('a', SRC_SAT, 'lunch', 0);
+            src.overrides = { name: 'Big Bowl', macros: { cal: 700 } };
+            const out = MealsSlots.copyWeekSlots([src], [], SRC_SAT, TGT_SAT, null);
+            expect(out[0].overrides).toEqual({ name: 'Big Bowl', macros: { cal: 700 } });
+            expect(out[0].overrides).not.toBe(src.overrides);
+            expect(out[0].overrides.macros).not.toBe(src.overrides.macros);
+        });
+
+        test('slots without overrides do not gain an overrides key', () => {
+            const out = MealsSlots.copyWeekSlots(
+                [s('a', SRC_SAT, 'lunch', 0)], [], SRC_SAT, TGT_SAT, null);
+            expect(out[0]).not.toHaveProperty('overrides');
+        });
+
         test('is pure (does not mutate inputs)', () => {
             const source = [s('a', SRC_SAT, 'lunch', 0)];
             const target = [s('x', TGT_SAT, 'lunch', 0)];
@@ -337,6 +352,112 @@ describe('MealsSlots', () => {
             MealsSlots.copyWeekSlots(source, target, SRC_SAT, TGT_SAT, null);
             expect(source).toEqual(sourceCopy);
             expect(target).toEqual(targetCopy);
+        });
+    });
+
+    describe('makeSlotOverrides', () => {
+        const lib = { kind: 'meal', name: 'Oatmeal', macros: { cal: 300, protein: 10 } };
+
+        test('returns null when the form matches the library meal (name + macros)', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Oatmeal', macros: { cal: 300, protein: 10 } }, lib)).toBeNull();
+        });
+
+        test('returns null when values match after trimming and string coercion', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: '  Oatmeal  ', macros: { cal: '300', protein: '10', carbs: '', fat: '' } }, lib)).toBeNull();
+        });
+
+        test('includes only name when only the name differs', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Big Oatmeal', macros: { cal: 300, protein: 10 } }, lib))
+                .toEqual({ name: 'Big Oatmeal' });
+        });
+
+        test('includes only macros when only macros differ', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Oatmeal', macros: { cal: 350, protein: 10 } }, lib))
+                .toEqual({ macros: { cal: 350, protein: 10 } });
+        });
+
+        test('includes both when both differ', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Half Oatmeal', macros: { cal: 150, protein: 5 } }, lib))
+                .toEqual({ name: 'Half Oatmeal', macros: { cal: 150, protein: 5 } });
+        });
+
+        test('blank name falls back to the library name (treated as unchanged)', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: '   ', macros: { cal: 300, protein: 10 } }, lib)).toBeNull();
+            expect(MealsSlots.makeSlotOverrides(
+                { name: '', macros: { cal: 400, protein: 10 } }, lib))
+                .toEqual({ macros: { cal: 400, protein: 10 } });
+        });
+
+        test('macros override replaces library macros: clearing all fields means no macros', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Oatmeal', macros: { cal: '', protein: '', carbs: '', fat: '' } }, lib))
+                .toEqual({ macros: {} });
+        });
+
+        test('a macro subset differing in key set counts as different macros', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: 'Oatmeal', macros: { cal: 300 } }, lib))
+                .toEqual({ macros: { cal: 300 } });
+        });
+
+        test('coerces string macros to numbers and drops non-numeric values', () => {
+            const out = MealsSlots.makeSlotOverrides(
+                { name: 'Oatmeal', macros: { cal: '410', protein: 'abc', carbs: null, fat: undefined } }, lib);
+            expect(out).toEqual({ macros: { cal: 410 } });
+        });
+
+        test('with a null library meal, includes whatever was entered (macros always)', () => {
+            expect(MealsSlots.makeSlotOverrides(
+                { name: ' Mystery ', macros: { cal: '120' } }, null))
+                .toEqual({ name: 'Mystery', macros: { cal: 120 } });
+            expect(MealsSlots.makeSlotOverrides(
+                { name: '', macros: {} }, undefined))
+                .toEqual({ macros: {} });
+        });
+    });
+
+    describe('setSlotOverrides', () => {
+        function s(id) {
+            return { id: id, date: '2026-06-08', meal_type: 'lunch', order: 0 };
+        }
+
+        test('sets overrides on the matching slot only', () => {
+            const slots = [s('a'), s('b')];
+            const out = MealsSlots.setSlotOverrides(slots, 'b', { name: 'Big' });
+            expect(out.find(x => x.id === 'a').overrides).toBeUndefined();
+            expect(out.find(x => x.id === 'b').overrides).toEqual({ name: 'Big' });
+        });
+
+        test('passing null deletes the overrides key (revert)', () => {
+            const slots = [Object.assign(s('a'), { overrides: { macros: { cal: 1 } } })];
+            const out = MealsSlots.setSlotOverrides(slots, 'a', null);
+            expect(out[0]).not.toHaveProperty('overrides');
+        });
+
+        test('passing undefined also deletes the overrides key', () => {
+            const slots = [Object.assign(s('a'), { overrides: { name: 'X' } })];
+            const out = MealsSlots.setSlotOverrides(slots, 'a', undefined);
+            expect(out[0]).not.toHaveProperty('overrides');
+        });
+
+        test('unknown id returns an equivalent copy', () => {
+            const slots = [s('a')];
+            const out = MealsSlots.setSlotOverrides(slots, 'missing', { name: 'X' });
+            expect(out).toEqual(slots);
+            expect(out).not.toBe(slots);
+        });
+
+        test('is pure (does not mutate input)', () => {
+            const slots = [s('a')];
+            const copy = JSON.parse(JSON.stringify(slots));
+            MealsSlots.setSlotOverrides(slots, 'a', { name: 'X' });
+            expect(slots).toEqual(copy);
         });
     });
 

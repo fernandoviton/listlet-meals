@@ -90,6 +90,80 @@ var MealsSlots = (function() {
         return kept;
     }
 
+    var MACRO_KEYS = ['cal', 'protein', 'carbs', 'fat'];
+
+    // Coerce raw form macros into { key: <finite number> } keeping only keys
+    // whose value coerces cleanly (same pattern as MealsLibrary.makeLibraryMeal).
+    function normalizeOverrideMacros(rawMacros) {
+        rawMacros = rawMacros || {};
+        var macros = {};
+        for (var i = 0; i < MACRO_KEYS.length; i++) {
+            var key = MACRO_KEYS[i];
+            var num = Number(rawMacros[key]);
+            if (rawMacros[key] !== null && rawMacros[key] !== undefined && rawMacros[key] !== ''
+                && !isNaN(num) && isFinite(num)) {
+                macros[key] = num;
+            }
+        }
+        return macros;
+    }
+
+    function macrosEqual(a, b) {
+        for (var i = 0; i < MACRO_KEYS.length; i++) {
+            var key = MACRO_KEYS[i];
+            var inA = Object.prototype.hasOwnProperty.call(a, key);
+            var inB = Object.prototype.hasOwnProperty.call(b, key);
+            if (inA !== inB) return false;
+            if (inA && a[key] !== b[key]) return false;
+        }
+        return true;
+    }
+
+    // Build a per-slot overrides object ({ name?, macros? }) from raw form
+    // values, or null when the form matches the library meal — so saving an
+    // unchanged form clears/skips the override and future library edits still
+    // flow through. `name` is included only when non-blank and different from
+    // the library name; `macros` (a full replacement, not a merge) only when
+    // it differs from the library macros as a key/value set. With no library
+    // meal (deleted), whatever was entered is kept — macros always included,
+    // since there is nothing to fall through to.
+    function makeSlotOverrides(input, libraryMeal) {
+        input = input || {};
+        var name = typeof input.name === 'string' ? input.name.trim() : '';
+        var macros = normalizeOverrideMacros(input.macros);
+
+        if (!libraryMeal) {
+            var raw = { macros: macros };
+            if (name) raw.name = name;
+            return raw;
+        }
+
+        var libName = typeof libraryMeal.name === 'string' ? libraryMeal.name.trim() : '';
+        var libMacros = normalizeOverrideMacros(libraryMeal.macros);
+
+        var out = {};
+        if (name && name !== libName) out.name = name;
+        if (!macrosEqual(macros, libMacros)) out.macros = macros;
+        if (!out.name && !out.macros) return null;
+        return out;
+    }
+
+    // Non-mutating: set the slot's overrides object, or delete the key entirely
+    // when passed null/undefined (revert to the pure library join).
+    function setSlotOverrides(slots, id, overridesOrNull) {
+        return slots.map(function(s) {
+            var copy = Object.assign({}, s);
+            if (copy.id === id) {
+                if (overridesOrNull === null || overridesOrNull === undefined) {
+                    delete copy.overrides;
+                } else {
+                    copy.overrides = overridesOrNull;
+                }
+            }
+            return copy;
+        });
+    }
+
     function setMealType(slots, id, mealType) {
         return slots.map(function(s) {
             var copy = Object.assign({}, s);
@@ -138,6 +212,11 @@ var MealsSlots = (function() {
                 meal_type: picked[i].meal_type,
                 order: 0
             };
+            if (picked[i].overrides) {
+                var ov = Object.assign({}, picked[i].overrides);
+                if (ov.macros) ov.macros = Object.assign({}, ov.macros);
+                slot.overrides = ov;
+            }
             slot.order = nextOrder(placed, slot.date, slot.meal_type);
             placed.push(slot);
             out.push(slot);
@@ -156,6 +235,8 @@ var MealsSlots = (function() {
         moveSlot: moveSlot,
         removeSlot: removeSlot,
         setMealType: setMealType,
+        makeSlotOverrides: makeSlotOverrides,
+        setSlotOverrides: setSlotOverrides,
         copyWeekSlots: copyWeekSlots,
         filterSlotsByType: filterSlotsByType
     };

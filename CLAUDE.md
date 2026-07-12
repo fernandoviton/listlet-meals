@@ -29,9 +29,9 @@ The shared API persists `content` only. Data lives in named lists (via `?list=`)
   **Recipe authoring convention:** for ingredients measured cooked but bought/cooked raw — rice, pasta, dried beans/lentils, oats, and similar — always add the uncooked/dry equivalent as a `note` on that ingredient (e.g. `{ qty: 1, unit: "cup", item: "cooked rice", note: "≈ ⅓ cup (65 g) uncooked" }`). The listed qty stays the cooked amount; the note carries the raw equivalent so you know how much to start with.
 - `?list=<calendar>` — planned slots on real calendar dates. The name is any non-`library` value; each distinct name is a separate calendar with its own slots.
   ```
-  { kind: "slot", library_id, date: "YYYY-MM-DD", meal_type, order }
+  { kind: "slot", library_id, date: "YYYY-MM-DD", meal_type, order, overrides?: { name?, macros? } }
   ```
-  `date` is an ISO date ( append `?date=YYYY-MM-DD` to the URL to anchor which Saturday-start week is rendered; default is today). `order` is per-(date, meal_type). The DB mirrors `date` in a generated, content-derived **`slot_date`** column (indexed) so calendar reads can range-fetch by date — `content` stays the only writable source of truth. See architecture.md.
+  `date` is an ISO date ( append `?date=YYYY-MM-DD` to the URL to anchor which Saturday-start week is rendered; default is today). `order` is per-(date, meal_type). `overrides` (present only when the user **edited that placed instance** via the slot modal's Edit form) shadows the live library join for that one slot: an override `name` replaces the resolved name, and override `macros` **replace** the library macros entirely (`{}` = no macros). Editing an instance never touches the library row or any other slot; day/week totals honor the override; **Reset to library** deletes the key. Saving the edit form unchanged stores nothing, so un-edited slots keep following library edits. The DB mirrors `date` in a generated, content-derived **`slot_date`** column (indexed) so calendar reads can range-fetch by date — `content` stays the only writable source of truth. See architecture.md.
 
 Slots store **no name/macros snapshot**. A calendar page fetches its own list plus the shared `library` on boot and renders as a live join: a slot resolves its name + macros (and, on expand, its recipe) from the live library row by `library_id`, so a library edit (e.g. via the CLI) shows up on reload without remove/re-add. A slot whose library meal was **deleted** has no match — it renders a `(deleted meal)` fallback and contributes 0 to day totals. Editing a library meal's macros therefore retroactively changes past day/week totals (accepted tradeoff).
 
@@ -81,7 +81,7 @@ The week renders 7 columns (Sat→Fri) for the week containing `?date=`; prev/ne
 
 ## Library CLI
 
-There is **no browser UI for editing/deleting library meals yet** — the only browser entry point is the planner's Quick add, which creates `adhoc: true` rows. Everything else goes through the CLI at `scripts/library.js`:
+There is **no browser UI for editing/deleting library meals yet** — the planner's browser entry points are Quick add (creates `adhoc: true` rows) and the slot modal's **Edit**, which writes per-slot `overrides` (see the slot shape above), never the library row. Everything else goes through the CLI at `scripts/library.js`:
 
 ```
 node scripts/library.js list
