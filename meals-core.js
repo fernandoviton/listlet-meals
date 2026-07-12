@@ -34,6 +34,8 @@ var MealsCore = (function() {
         moveSlot: Slots.moveSlot,
         removeSlot: Slots.removeSlot,
         setMealType: Slots.setMealType,
+        makeSlotOverrides: Slots.makeSlotOverrides,
+        setSlotOverrides: Slots.setSlotOverrides,
         copyWeekSlots: Slots.copyWeekSlots,
         filterSlotsByType: Slots.filterSlotsByType,
         // macros

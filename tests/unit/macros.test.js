@@ -36,25 +36,100 @@ describe('MealsMacros', () => {
             expect(MealsMacros.summarizeMacros([{ library_id: 'a' }], null)).toEqual({});
             expect(MealsMacros.summarizeMacros([{ library_id: 'a' }])).toEqual({});
         });
+
+        test('a slot macro override replaces its library macros in the totals', () => {
+            const slots = [
+                { library_id: 'a', overrides: { macros: { cal: 50 } } },
+                { library_id: 'b' }
+            ];
+            const libraryById = {
+                a: { macros: { cal: 100, protein: 10 } },
+                b: { macros: { cal: 200, protein: 15 } }
+            };
+            expect(MealsMacros.summarizeMacros(slots, libraryById)).toEqual({
+                cal: 250, protein: 15
+            });
+        });
+
+        test('a name-only override leaves the library macros in the totals', () => {
+            const slots = [{ library_id: 'a', overrides: { name: 'Big' } }];
+            const libraryById = { a: { macros: { cal: 100 } } };
+            expect(MealsMacros.summarizeMacros(slots, libraryById)).toEqual({ cal: 100 });
+        });
+
+        test('a deleted meal with a macros override still contributes', () => {
+            const slots = [{ library_id: 'gone', overrides: { macros: { cal: 300, fat: 9 } } }];
+            expect(MealsMacros.summarizeMacros(slots, {})).toEqual({ cal: 300, fat: 9 });
+        });
+
+        test('an empty macros override contributes nothing', () => {
+            const slots = [{ library_id: 'a', overrides: { macros: {} } }, { library_id: 'b' }];
+            const libraryById = {
+                a: { macros: { cal: 100, protein: 10 } },
+                b: { macros: { cal: 200 } }
+            };
+            expect(MealsMacros.summarizeMacros(slots, libraryById)).toEqual({ cal: 200 });
+        });
     });
 
     describe('resolveSlot', () => {
         test('returns live name/macros and found:true when the library meal exists', () => {
             const libraryById = { a: { name: 'Pasta', macros: { cal: 500 } } };
             expect(MealsMacros.resolveSlot({ library_id: 'a' }, libraryById)).toEqual({
-                name: 'Pasta', macros: { cal: 500 }, found: true
+                name: 'Pasta', macros: { cal: 500 }, found: true, edited: false
             });
         });
 
         test('returns the (deleted meal) fallback with found:false when not found', () => {
             expect(MealsMacros.resolveSlot({ library_id: 'gone' }, {})).toEqual({
-                name: '(deleted meal)', macros: {}, found: false
+                name: '(deleted meal)', macros: {}, found: false, edited: false
             });
         });
 
         test('treats a null / missing libraryById as empty (no throw)', () => {
             expect(MealsMacros.resolveSlot({ library_id: 'a' }, null).found).toBe(false);
             expect(MealsMacros.resolveSlot({ library_id: 'a' }).found).toBe(false);
+        });
+
+        describe('overrides', () => {
+            const libraryById = { a: { name: 'Pasta', macros: { cal: 500, protein: 20 } } };
+
+            test('override name shadows the library name; macros fall through', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'a', overrides: { name: 'Small Pasta' } }, libraryById)).toEqual({
+                    name: 'Small Pasta', macros: { cal: 500, protein: 20 }, found: true, edited: true
+                });
+            });
+
+            test('override macros replace library macros entirely; name falls through', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'a', overrides: { macros: { cal: 250 } } }, libraryById)).toEqual({
+                    name: 'Pasta', macros: { cal: 250 }, found: true, edited: true
+                });
+            });
+
+            test('empty override macros mean "no macros for this slot"', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'a', overrides: { macros: {} } }, libraryById).macros).toEqual({});
+            });
+
+            test('an empty overrides object is not edited', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'a', overrides: {} }, libraryById).edited).toBe(false);
+            });
+
+            test('deleted meal with overrides: found:false but override values apply', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'gone', overrides: { name: 'Custom', macros: { cal: 300 } } }, {})).toEqual({
+                    name: 'Custom', macros: { cal: 300 }, found: false, edited: true
+                });
+            });
+
+            test('deleted meal with only a macros override keeps the fallback name', () => {
+                expect(MealsMacros.resolveSlot(
+                    { library_id: 'gone', overrides: { macros: { cal: 300 } } }, {}).name)
+                    .toBe('(deleted meal)');
+            });
         });
     });
 
@@ -90,6 +165,16 @@ describe('MealsMacros', () => {
         test('tolerates a null library map', () => {
             expect(MealsMacros.summarizeMacrosByDate([{ date: '2026-06-06', library_id: 'a' }], null))
                 .toEqual({ '2026-06-06': {} });
+        });
+
+        test('honors per-slot macro overrides in day totals', () => {
+            const slots = [
+                { date: '2026-06-06', library_id: 'a', overrides: { macros: { cal: 50 } } },
+                { date: '2026-06-06', library_id: 'a' }
+            ];
+            const lib = { a: { macros: { cal: 100 } } };
+            expect(MealsMacros.summarizeMacrosByDate(slots, lib))
+                .toEqual({ '2026-06-06': { cal: 150 } });
         });
     });
 

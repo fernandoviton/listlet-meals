@@ -967,6 +967,7 @@ dialog#recipe-dialog[open] {
 }
 
 .dialog-delete,
+.dialog-edit,
 .dialog-close {
     padding: 0.55rem 1.1rem;
     border-radius: 999px;
@@ -988,12 +989,31 @@ dialog#recipe-dialog[open] {
     color: var(--paper);
     border-color: var(--tomato);
 }
+.dialog-edit {
+    color: var(--ink-2);
+    background: transparent;
+    border-color: var(--line);
+    margin-left: auto;
+}
+.dialog-edit:hover {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+}
 .dialog-close {
     color: var(--paper);
     background: var(--ink);
     border-color: var(--ink);
 }
 .dialog-close:hover { background: var(--tomato-2); border-color: var(--tomato-2); }
+
+/* Per-instance edited marker — this slot's name/macros shadow the library */
+.slot-edited-mark {
+    color: var(--muted);
+    font-size: 0.85em;
+    margin-left: 0.25rem;
+    line-height: 1;
+}
 
 /* =========================================================================
    Loading / errors

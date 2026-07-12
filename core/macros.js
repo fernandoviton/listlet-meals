@@ -13,24 +13,33 @@ var MealsMacros = (function() {
     // returns the live name/macros; when not (e.g. the meal was deleted), a
     // fallback label and empty macros. A null/undefined map resolves to the
     // fallback rather than throwing (a realtime Sync render can fire before the
-    // library map is built).
+    // library map is built). Per-slot `overrides` shadow the join for that slot
+    // only: an override name replaces the resolved name, and override macros
+    // replace the library macros entirely (so `{}` means "this slot has no
+    // macros"). `edited` is true when the slot carries a non-empty overrides
+    // object; `found` still reflects the library join alone.
     function resolveSlot(slot, libraryById) {
         var map = libraryById || {};
         var meal = slot ? map[slot.library_id] : null;
-        if (meal) {
-            return { name: meal.name || '', macros: meal.macros || {}, found: true };
+        var name = meal ? (meal.name || '') : '(deleted meal)';
+        var macros = meal ? (meal.macros || {}) : {};
+        var edited = false;
+        var overrides = slot && slot.overrides;
+        if (overrides) {
+            for (var k in overrides) {
+                if (Object.prototype.hasOwnProperty.call(overrides, k)) { edited = true; break; }
+            }
+            if (typeof overrides.name === 'string') name = overrides.name;
+            if (overrides.macros) macros = overrides.macros;
         }
-        return { name: '(deleted meal)', macros: {}, found: false };
+        return { name: name, macros: macros, found: !!meal, edited: edited };
     }
 
     function summarizeMacros(slots, libraryById) {
-        var map = libraryById || {};
         var totals = { cal: 0, protein: 0, carbs: 0, fat: 0 };
         var seen = { cal: false, protein: false, carbs: false, fat: false };
         for (var i = 0; i < slots.length; i++) {
-            var meal = slots[i] ? map[slots[i].library_id] : null;
-            var m = meal && meal.macros;
-            if (!m) continue;
+            var m = resolveSlot(slots[i], libraryById).macros;
             for (var j = 0; j < MACRO_KEYS.length; j++) {
                 var k = MACRO_KEYS[j];
                 var v = m[k];

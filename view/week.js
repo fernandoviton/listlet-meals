@@ -189,6 +189,7 @@ var WeekView = (function() {
             '<div class="dialog-body"></div>' +
             '<div class="dialog-actions">' +
                 '<button class="dialog-delete" type="button">Delete</button>' +
+                '<button class="dialog-edit" type="button">Edit</button>' +
                 '<button class="dialog-close" type="button">Close</button>' +
             '</div>' +
             '</dialog>';
@@ -802,6 +803,7 @@ var WeekView = (function() {
         if (dialog) {
             dialog.querySelector('.dialog-close').addEventListener('click', function() { dialog.close(); });
             dialog.querySelector('.dialog-delete').addEventListener('click', onDialogDelete);
+            dialog.querySelector('.dialog-edit').addEventListener('click', onDialogEdit);
             dialog.addEventListener('click', function(e) {
                 if (e.target === dialog) dialog.close();
             });
@@ -944,6 +946,155 @@ var WeekView = (function() {
         }
     }
 
+    /* ===== Edit this slot (per-instance overrides) ===== */
+
+    function findSlotById(id) {
+        var slots = parseSlots();
+        for (var i = 0; i < slots.length; i++) {
+            if (slots[i].id === id) return slots[i];
+        }
+        return null;
+    }
+
+    // Rewrite ONLY the edited item's content: reparse what's stored and
+    // set/delete the overrides field (never serialize a parseSlots() object —
+    // it carries an attached `id` that must not be persisted into content).
+    async function persistSlotOverrides(id, overridesOrNull) {
+        var updated = MealsCore.setSlotOverrides(parseSlots(), id, overridesOrNull);
+        var updatedSlot = null;
+        for (var u = 0; u < updated.length; u++) {
+            if (updated[u].id === id) { updatedSlot = updated[u]; break; }
+        }
+        var item = null;
+        for (var k = 0; k < items.length; k++) {
+            if (items[k].id === id) { item = items[k]; break; }
+        }
+        if (!item || !updatedSlot) return;
+        var parsed = MealsCore.parseContent(item.content);
+        if (!parsed || parsed.kind !== 'slot') return;
+        if (updatedSlot.overrides) {
+            parsed.overrides = updatedSlot.overrides;
+        } else {
+            delete parsed.overrides;
+        }
+        var content = MealsCore.serialize(parsed);
+        await api.updateItem(id, { content: content });
+        item.content = content;
+    }
+
+    // Swap the dialog body for an edit form prefilled with the slot's
+    // EFFECTIVE values (overrides already applied by resolveSlot).
+    function onDialogEdit() {
+        var dialog = document.getElementById('recipe-dialog');
+        var id = dialog.dataset.slotId;
+        if (!id) return;
+        var slot = findSlotById(id);
+        if (!slot) return;
+        var resolved = MealsCore.resolveSlot(slot, libraryById);
+        var bodyEl = dialog.querySelector('.dialog-body');
+
+        var html = '<form class="slot-edit-form quick-add-form" novalidate>';
+        html += '<label class="quick-add-label">Name' +
+            '<input type="text" name="name" autocomplete="off" value="' + escapeHtml(resolved.name || '') + '">' +
+            '</label>';
+        html += '<div class="quick-add-macros">';
+        var macroFields = [['cal', 'Calories'], ['protein', 'Protein (g)'], ['carbs', 'Carbs (g)'], ['fat', 'Fat (g)']];
+        var macros = resolved.macros || {};
+        for (var m = 0; m < macroFields.length; m++) {
+            var key = macroFields[m][0];
+            var val = typeof macros[key] === 'number' ? String(macros[key]) : '';
+            html += '<label class="quick-add-label">' + macroFields[m][1] +
+                '<input type="text" inputmode="decimal" name="' + key + '" autocomplete="off" value="' + escapeHtml(val) + '">' +
+                '</label>';
+        }
+        html += '</div>';
+        html += '<div class="slot-edit-error quick-add-error" hidden></div>';
+        html += '<div class="quick-add-actions">';
+        // Reset only when the slot currently has overrides to clear.
+        if (slot.overrides) {
+            html += '<button type="button" class="slot-edit-reset quick-add-back">Reset to library</button>';
+        }
+        html += '<button type="button" class="slot-edit-cancel quick-add-back">Cancel</button>';
+        html += '<button type="submit" class="slot-edit-save quick-add-submit">Save</button>';
+        html += '</div></form>';
+        bodyEl.innerHTML = html;
+
+        var form = bodyEl.querySelector('.slot-edit-form');
+        form.addEventListener('submit', function(e) { onSlotEditSubmit(e, id); });
+        // Cancel: back to the normal modal view without saving — close and
+        // reopen with the slot's current effective name.
+        form.querySelector('.slot-edit-cancel').addEventListener('click', function() {
+            dialog.close();
+            openRecipeModal(id, slot.library_id, resolved.name || '(unnamed)');
+        });
+        var resetBtn = form.querySelector('.slot-edit-reset');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function() { onSlotEditReset(id, form); });
+        }
+        form.querySelector('input[name="name"]').focus();
+    }
+
+    async function onSlotEditSubmit(e, id) {
+        e.preventDefault();
+        var dialog = document.getElementById('recipe-dialog');
+        var form = e.currentTarget;
+        var errEl = form.querySelector('.slot-edit-error');
+        var saveBtn = form.querySelector('.slot-edit-save');
+
+        function fail(msg) {
+            errEl.textContent = msg;
+            errEl.hidden = false;
+            saveBtn.disabled = false;
+        }
+        errEl.hidden = true;
+
+        var slot = findSlotById(id);
+        if (!slot) { dialog.close(); return; }
+        var libraryMeal = libraryById[slot.library_id] || null;
+
+        // No library meal to fall back to (deleted) — a blank name would save
+        // an unnamed slot, so reject it inline instead.
+        if (!libraryMeal && !form.elements['name'].value.trim()) {
+            fail('Name is required.');
+            return;
+        }
+
+        var overrides = MealsCore.makeSlotOverrides({
+            name: form.elements['name'].value,
+            macros: {
+                cal: form.elements['cal'].value,
+                protein: form.elements['protein'].value,
+                carbs: form.elements['carbs'].value,
+                fat: form.elements['fat'].value
+            }
+        }, libraryMeal);
+
+        saveBtn.disabled = true;
+        try {
+            await persistSlotOverrides(id, overrides);
+        } catch (err) {
+            fail('Could not save.');
+            return;
+        }
+        dialog.close();
+        render();
+    }
+
+    async function onSlotEditReset(id, form) {
+        var dialog = document.getElementById('recipe-dialog');
+        var errEl = form.querySelector('.slot-edit-error');
+        errEl.hidden = true;
+        try {
+            await persistSlotOverrides(id, null);
+        } catch (err) {
+            errEl.textContent = 'Could not reset.';
+            errEl.hidden = false;
+            return;
+        }
+        dialog.close();
+        render();
+    }
+
     /* ===== Summaries + card markup ===== */
 
     function renderSummary(totals) {
@@ -957,14 +1108,17 @@ var WeekView = (function() {
 
     function renderSlotCard(slot) {
         var resolved = MealsCore.resolveSlot(slot, libraryById);
-        return '<div class="slot-card"' +
+        var editedMark = resolved.edited
+            ? '<span class="slot-edited-mark" title="Edited for this day">•</span>'
+            : '';
+        return '<div class="slot-card' + (resolved.edited ? ' slot-edited' : '') + '"' +
             ' data-id="' + escapeHtml(slot.id) + '"' +
             ' data-library-id="' + escapeHtml(slot.library_id || '') + '"' +
             ' data-meal-type="' + escapeHtml(slot.meal_type || 'dinner') + '"' +
             ' role="button" tabindex="0"' +
             '>' +
             '<div class="slot-text">' +
-                '<span class="slot-name">' + escapeHtml(resolved.name || '(unnamed)') + '</span>' +
+                '<span class="slot-name">' + escapeHtml(resolved.name || '(unnamed)') + '</span>' + editedMark +
                 '<span class="slot-macros">' + escapeHtml(ViewUtils.formatMacros(resolved.macros)) + '</span>' +
             '</div>' +
             '<button type="button" class="slot-grab" aria-label="Drag to reorder" tabindex="-1">' +
