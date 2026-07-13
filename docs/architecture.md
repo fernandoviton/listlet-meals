@@ -37,7 +37,8 @@ A static, build-step-free vanilla-JS app on top of the `listlet-shared` starter 
 │                 upload-URL + iOS-Shortcut help dialog)   │
 │   utils.js    — ViewUtils: presentation helpers          │
 │                 (formatMacros, formatQuantity,           │
-│                 renderRecipeHtml). Pure, Jest-required.  │
+│                 convertQuantity, renderRecipeHtml).      │
+│                 Pure, Jest-required.                     │
 │                                                          │
 │   View modules own DOM render + event wiring + their own │
 │   in-memory items copy. They call into MealsCore for     │
@@ -184,7 +185,8 @@ Defined in `view/utils.js`. Pure presentation helpers, covered by `tests/unit/vi
 
 - `formatMacros(m)` → `'500 cal • 20g P • 50g C • 10g F'` (skips missing / non-numeric keys, no leading/trailing separator, empty string for null / `{}`).
 - `formatQuantity(num)` → decimal rendered as a nice fraction: whole part + nearest snapped vulgar fraction (⅛ ¼ ⅓ ⅜ ½ ⅝ ⅔ ¾ ⅞) within a tight tolerance, else a ≤2dp decimal. `1.5 → "1½"`, `2/3 → "⅔"`, `0.2 → "0.2"`, `null → ""`.
-- `renderRecipeHtml(recipe, factor)` → an already-escaped HTML string (a `.recipe-ingredients` list + numbered `.recipe-steps` list) shared by the library card (×1) and the week modal (×N). Scales numeric quantities by `factor` (qty:`null` rows show just item/note). Missing / null / `{}` / empty recipe → `(no recipe)`. Self-contained (a local `esc()`, no browser globals) so it `require()`s standalone under Jest.
+- `convertQuantity(qty, unit)` → a nicer equivalent of a US-volume amount in a **larger** unit (`3, 'tsp' → '1 tbsp'`, `4, 'tbsp' → '¼ cup'`), or `null` when there isn't one. Compares in teaspoons (3 tsp = 1 tbsp, 16 tbsp = 1 cup), tries the largest unit first, and only converts to a "nice" amount: whole tbsp; whole cups or the kitchen fractions ¼ ⅓ ½ ⅔ ¾ (nothing under ¼ cup). Unit aliases (`teaspoons`, `tablespoon`, `Tbsp`, `cups`, …) are normalized; unknown units / non-positive qty → `null`. Display-only — stored quantities never change.
+- `renderRecipeHtml(recipe, factor)` → an already-escaped HTML string (a `.recipe-ingredients` list + numbered `.recipe-steps` list) shared by the library card (×1) and the week modal (×N). Scales numeric quantities by `factor` (qty:`null` rows show just item/note); when `factor ≠ 1` and the scaled amount has a nicer larger-unit equivalent, appends it as an `.ing-conv` parenthetical after the unit (`3 tsp (1 tbsp) olive oil`) via `convertQuantity`. Missing / null / `{}` / empty recipe → `(no recipe)`. Self-contained (a local `esc()`, no browser globals) so it `require()`s standalone under Jest.
 - `formatDayLabel(iso)` → `'Sat 6/13'` (weekday + M/D, no leading zeros). Computes the weekday locally so `view/utils.js` stays standalone-requirable (no `MealsDates` dependency).
 - `localIsoDate(dateObj)` → `'YYYY-MM-DD'` from the Date's **local** components, so "today" is the wall-clock day (never a UTC shift across midnight). Takes the Date as an argument for testability.
 
@@ -280,7 +282,7 @@ This is noted alongside future work like auto meal-picking and meal-prep plannin
 ## Tests
 
 - `tests/unit/{content,dates,library,slots,macros,capture,lists}.test.js` — Jest, pure-function coverage of the `core/` modules (1:1 with the modules).
-- `tests/unit/view-utils.test.js` — Jest, pure-function coverage of `ViewUtils.formatMacros`, `formatQuantity`, and `renderRecipeHtml`.
+- `tests/unit/view-utils.test.js` — Jest, pure-function coverage of `ViewUtils.formatMacros`, `formatQuantity`, `convertQuantity`, and `renderRecipeHtml`.
 - `tests/e2e/*.spec.js` — Playwright, drives the real DOM in mock mode (seed, planner, calendar, trends, library, filter, picker, meal-type, delete, quick-add, edit-slot, copy-week, recipe-scroll, touch-drag, capture, home). Date-dependent specs pin a fixed Saturday anchor (`2026-06-06`) for determinism.
 - `npm test` / `npm run test:e2e` / `npm run test:all`.
 
@@ -300,7 +302,7 @@ Working agreement: don't commit on red. TDD when a test can fail first — Jest 
 | `core/lists.js` | `MealsLists` — list metadata: type + soft delete via the hidden `_lists` list |
 | `meals-core.js` | Thin facade re-exporting the flat `MealsCore` object |
 | `app.js` | Shell: dispatch by `?list=`, mock-mode seed, capture stash/flush |
-| `view/utils.js` | `ViewUtils` — shared view-layer helpers (`formatMacros`, `formatQuantity`, `renderRecipeHtml`) |
+| `view/utils.js` | `ViewUtils` — shared view-layer helpers (`formatMacros`, `formatQuantity`, `convertQuantity`, `renderRecipeHtml`) |
 | `view/home.js` | `HomeView` — landing page: create w/ type, badges, soft delete/restore |
 | `view/library.js` | `LibraryView` — renders `?list=library` |
 | `view/week.js` | `WeekView` — renders any non-`library` `?list=` calendar (dated grid, drag, picker, cards, week-nav) |
