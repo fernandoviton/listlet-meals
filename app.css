@@ -1171,6 +1171,9 @@ dialog#recipe-dialog[open] {
     color: var(--muted);
     font-style: italic;
 }
+.recipe-ingredients .ing-conv {
+    color: var(--muted);
+}
 .recipe-steps {
     margin: 0;
     padding-left: 1.3rem;

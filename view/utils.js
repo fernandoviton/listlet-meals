@@ -55,6 +55,52 @@ var ViewUtils = (function() {
         return String(Math.round(num * 100) / 100);
     }
 
+    // Smart volume-unit conversion (display only). Everything is compared in
+    // teaspoons: 3 tsp = 1 tbsp, 16 tbsp = 1 cup.
+    var TSP_PER = { tsp: 1, tbsp: 3, cup: 48 };
+    var UNIT_ALIASES = {
+        tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp',
+        tbsp: 'tbsp', tbs: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp',
+        cup: 'cup', cups: 'cup'
+    };
+    // Larger units to try for each source unit, largest first (so 24 tsp
+    // becomes ½ cup, not 8 tbsp).
+    var CONVERT_TARGETS = { tsp: ['cup', 'tbsp'], tbsp: ['cup'] };
+    // A conversion is only worth showing when the target amount is "nice":
+    // tbsp must land on a whole number; cups may also land on a kitchen
+    // fraction, and anything under ¼ cup stays in tbsp.
+    var NICE_FRACS = { tbsp: [], cup: [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4] };
+    var MIN_TARGET = { tbsp: 1, cup: 1 / 4 };
+    var CONV_TOL = 0.02;
+
+    // qty + unit → a nicer equivalent in a larger unit ('1 tbsp', '¼ cup'),
+    // or null when there isn't one. Unknown units / non-positive qty → null.
+    function convertQuantity(qty, unit) {
+        if (typeof qty !== 'number' || isNaN(qty) || qty <= 0) return null;
+        var canon = unit != null ? UNIT_ALIASES[String(unit).toLowerCase()] : null;
+        if (!canon) return null;
+        var targets = CONVERT_TARGETS[canon] || [];
+        var tsp = qty * TSP_PER[canon];
+        for (var i = 0; i < targets.length; i++) {
+            var t = targets[i];
+            var v = tsp / TSP_PER[t];
+            if (v < MIN_TARGET[t] - CONV_TOL) continue;
+            var whole = Math.round(v);
+            if (whole >= 1 && Math.abs(v - whole) <= CONV_TOL) {
+                return formatQuantity(whole) + ' ' + t;
+            }
+            var floor = Math.floor(v);
+            var frac = v - floor;
+            var nice = NICE_FRACS[t];
+            for (var j = 0; j < nice.length; j++) {
+                if (Math.abs(frac - nice[j]) <= CONV_TOL) {
+                    return formatQuantity(floor + nice[j]) + ' ' + t;
+                }
+            }
+        }
+        return null;
+    }
+
     // Render a structured recipe to an (already-escaped) HTML string shared by the
     // library card and the week modal. `factor` scales each numeric ingredient qty
     // (null qty never scales). A missing / null / {} / empty recipe → '(no recipe)'.
@@ -76,6 +122,12 @@ var ViewUtils = (function() {
                 var qtyStr = formatQuantity(qty);
                 if (qtyStr) parts.push('<span class="ing-qty">' + esc(qtyStr) + '</span>');
                 if (ing.unit) parts.push(esc(ing.unit));
+                // Only when scaled: the stored amount is the author's chosen
+                // measure; a multiplied one may read nicer in a larger unit.
+                if (f !== 1) {
+                    var conv = convertQuantity(qty, ing.unit);
+                    if (conv) parts.push('<span class="ing-conv">(' + esc(conv) + ')</span>');
+                }
                 parts.push(esc(ing.item != null ? ing.item : ''));
                 var line = parts.join(' ');
                 if (ing.note) line += ' <span class="ing-note">(' + esc(ing.note) + ')</span>';
@@ -121,6 +173,7 @@ var ViewUtils = (function() {
     return {
         formatMacros: formatMacros,
         formatQuantity: formatQuantity,
+        convertQuantity: convertQuantity,
         renderRecipeHtml: renderRecipeHtml,
         formatDayLabel: formatDayLabel,
         localIsoDate: localIsoDate

@@ -53,6 +53,55 @@ describe('ViewUtils.formatQuantity', () => {
     });
 });
 
+describe('ViewUtils.convertQuantity', () => {
+    test('3 tsp converts up to 1 tbsp', () => {
+        expect(ViewUtils.convertQuantity(3, 'tsp')).toBe('1 tbsp');
+        expect(ViewUtils.convertQuantity(6, 'tsp')).toBe('2 tbsp');
+    });
+
+    test('tbsp converts up to nice cup fractions', () => {
+        expect(ViewUtils.convertQuantity(4, 'tbsp')).toBe('¼ cup');
+        expect(ViewUtils.convertQuantity(8, 'tbsp')).toBe('½ cup');
+        expect(ViewUtils.convertQuantity(12, 'tbsp')).toBe('¾ cup');
+        expect(ViewUtils.convertQuantity(16, 'tbsp')).toBe('1 cup');
+        expect(ViewUtils.convertQuantity(24, 'tbsp')).toBe('1½ cup');
+    });
+
+    test('thirds of a cup are recognized', () => {
+        expect(ViewUtils.convertQuantity(16 / 3, 'tbsp')).toBe('⅓ cup');
+        expect(ViewUtils.convertQuantity(32 / 3, 'tbsp')).toBe('⅔ cup');
+    });
+
+    test('tsp prefers the largest nice unit', () => {
+        expect(ViewUtils.convertQuantity(24, 'tsp')).toBe('½ cup');
+        expect(ViewUtils.convertQuantity(12, 'tsp')).toBe('¼ cup');
+    });
+
+    test('amounts with no nicer equivalent return null', () => {
+        expect(ViewUtils.convertQuantity(2, 'tsp')).toBe(null);   // ⅔ tbsp — not nice
+        expect(ViewUtils.convertQuantity(4, 'tsp')).toBe(null);   // 1⅓ tbsp — not whole
+        expect(ViewUtils.convertQuantity(5, 'tbsp')).toBe(null);  // 0.3125 cup
+        expect(ViewUtils.convertQuantity(2, 'tbsp')).toBe(null);  // ⅛ cup — below min
+        expect(ViewUtils.convertQuantity(1.5, 'tsp')).toBe(null); // ½ tbsp — not whole
+    });
+
+    test('unit aliases and case are normalized', () => {
+        expect(ViewUtils.convertQuantity(3, 'teaspoons')).toBe('1 tbsp');
+        expect(ViewUtils.convertQuantity(3, 'teaspoon')).toBe('1 tbsp');
+        expect(ViewUtils.convertQuantity(4, 'Tbsp')).toBe('¼ cup');
+        expect(ViewUtils.convertQuantity(4, 'tablespoons')).toBe('¼ cup');
+    });
+
+    test('non-volume units, cups, and invalid qty return null', () => {
+        expect(ViewUtils.convertQuantity(200, 'g')).toBe(null);
+        expect(ViewUtils.convertQuantity(2, 'cup')).toBe(null);
+        expect(ViewUtils.convertQuantity(null, 'tsp')).toBe(null);
+        expect(ViewUtils.convertQuantity(0, 'tsp')).toBe(null);
+        expect(ViewUtils.convertQuantity(3, null)).toBe(null);
+        expect(ViewUtils.convertQuantity(3, undefined)).toBe(null);
+    });
+});
+
 describe('ViewUtils.formatDayLabel', () => {
     test('renders weekday + M/D with no leading zeros', () => {
         expect(ViewUtils.formatDayLabel('2026-06-06')).toBe('Sat 6/6');
@@ -120,6 +169,40 @@ describe('ViewUtils.renderRecipeHtml', () => {
         expect(html).toContain('&lt;script&gt;');
         expect(html).toContain('a &amp; b');
         expect(html).toContain('&lt;b&gt;');
+    });
+
+    test('a scaled qty with a nicer unit shows the conversion in parentheses', () => {
+        const html = ViewUtils.renderRecipeHtml({
+            ingredients: [{ qty: 1, unit: 'tsp', item: 'vanilla' }],
+            steps: []
+        }, 3);
+        expect(html).toContain('ing-conv');
+        expect(html).toContain('(1 tbsp)');
+    });
+
+    test('tbsp scaled to a nice cup fraction shows the cup conversion', () => {
+        const html = ViewUtils.renderRecipeHtml({
+            ingredients: [{ qty: 2, unit: 'tbsp', item: 'butter' }],
+            steps: []
+        }, 2);
+        expect(html).toContain('(¼ cup)');
+    });
+
+    test('no conversion is shown at ×1', () => {
+        const html = ViewUtils.renderRecipeHtml({
+            ingredients: [{ qty: 4, unit: 'tbsp', item: 'butter' }],
+            steps: []
+        }, 1);
+        expect(html).not.toContain('ing-conv');
+        expect(html).not.toContain('cup');
+    });
+
+    test('no conversion span when the scaled amount has no nicer unit', () => {
+        const html = ViewUtils.renderRecipeHtml({
+            ingredients: [{ qty: 1, unit: 'tsp', item: 'vanilla' }],
+            steps: []
+        }, 2);
+        expect(html).not.toContain('ing-conv');
     });
 
     test('empty / null / undefined / {} recipe renders "(no recipe)"', () => {

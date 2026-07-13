@@ -97,7 +97,8 @@ test('drag a slot from Mon to Wed and reload — it stays in Wed', async ({ page
 const PASTA_RECIPE = {
     ingredients: [
         { qty: 200, unit: 'g', item: 'pasta' },
-        { qty: null, unit: null, item: 'salt', note: 'to taste' }
+        { qty: null, unit: null, item: 'salt', note: 'to taste' },
+        { qty: 1, unit: 'tsp', item: 'olive oil' }
     ],
     steps: ['Boil water.', 'Add pasta.', 'Drain.']
 };
@@ -197,4 +198,13 @@ test('the ×N stepper scales ingredient quantities and the macro line', async ({
     await expect(macros).toContainText('1000 cal');
     await expect(macros).toContainText('40g P');
     await expect(dialog.locator('.dialog-recipe .recipe-ingredients li').nth(1)).toContainText('to taste');
+
+    // No smart conversion yet: 2 tsp has no nicer unit, grams never convert.
+    await expect(dialog.locator('.ing-conv')).toHaveCount(0);
+
+    // Bump to ×3 — 3 tsp olive oil gains a "(1 tbsp)" conversion hint.
+    await dialog.locator('.recipe-scale .scale-inc').click();
+    await expect(dialog.locator('.recipe-scale .scale-value')).toHaveText('×3');
+    const oil = dialog.locator('.dialog-recipe .recipe-ingredients li').nth(2);
+    await expect(oil).toContainText('3 tsp (1 tbsp) olive oil');
 });
