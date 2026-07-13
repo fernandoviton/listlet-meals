@@ -120,6 +120,53 @@ describe('ViewUtils.localIsoDate', () => {
     });
 });
 
+describe('ViewUtils.formatRecipeText', () => {
+    const recipe = {
+        ingredients: [
+            { qty: 200, unit: 'g', item: 'pasta' },
+            { qty: 0.5, unit: 'cup', item: 'parmesan', note: 'grated' },
+            { qty: null, unit: null, item: 'salt', note: 'to taste' }
+        ],
+        steps: ['Boil water.', 'Cook pasta 10 min.']
+    };
+
+    test('renders an ingredients block and a numbered steps block', () => {
+        const text = ViewUtils.formatRecipeText(recipe);
+        expect(text).toContain('Ingredients:');
+        expect(text).toContain('- 200 g pasta');
+        expect(text).toContain('- ½ cup parmesan (grated)');
+        expect(text).toContain('- salt (to taste)');
+        expect(text).toContain('Steps:');
+        expect(text).toContain('1. Boil water.');
+        expect(text).toContain('2. Cook pasta 10 min.');
+    });
+
+    test('a qty:null row shows just the item (and note), no leading space', () => {
+        const text = ViewUtils.formatRecipeText({
+            ingredients: [{ qty: null, unit: null, item: 'salt', note: 'to taste' }],
+            steps: []
+        });
+        expect(text).toContain('- salt (to taste)');
+        expect(text).not.toContain('Steps:');
+    });
+
+    test('an ingredients-only recipe omits the Steps block', () => {
+        const text = ViewUtils.formatRecipeText({
+            ingredients: [{ qty: 1, unit: 'cup', item: 'rice' }],
+            steps: []
+        });
+        expect(text).toContain('Ingredients:');
+        expect(text).not.toContain('Steps:');
+    });
+
+    test('empty / null / undefined / {} recipe renders "(no recipe)"', () => {
+        expect(ViewUtils.formatRecipeText({ ingredients: [], steps: [] })).toBe('(no recipe)');
+        expect(ViewUtils.formatRecipeText(null)).toBe('(no recipe)');
+        expect(ViewUtils.formatRecipeText(undefined)).toBe('(no recipe)');
+        expect(ViewUtils.formatRecipeText({})).toBe('(no recipe)');
+    });
+});
+
 describe('ViewUtils.renderRecipeHtml', () => {
     const recipe = {
         ingredients: [

@@ -145,6 +145,41 @@ var ViewUtils = (function() {
         return html;
     }
 
+    // Render a structured recipe to plain text (terminal / CLI). Mirrors
+    // renderRecipeHtml's shape decisions — same qty formatting, same
+    // '(no recipe)' fallback — but no HTML, no escaping, and no scaling
+    // (the CLI shows the stored ×1 recipe).
+    function formatRecipeText(recipe) {
+        var base = (recipe && typeof recipe === 'object') ? recipe : {};
+        var ingredients = Array.isArray(base.ingredients) ? base.ingredients : [];
+        var steps = Array.isArray(base.steps) ? base.steps : [];
+        if (ingredients.length === 0 && steps.length === 0) return '(no recipe)';
+
+        var lines = [];
+        if (ingredients.length) {
+            lines.push('Ingredients:');
+            for (var i = 0; i < ingredients.length; i++) {
+                var ing = ingredients[i] || {};
+                var parts = [];
+                var qtyStr = formatQuantity(ing.qty);
+                if (qtyStr) parts.push(qtyStr);
+                if (ing.unit) parts.push(String(ing.unit));
+                parts.push(ing.item != null ? String(ing.item) : '');
+                var line = '  - ' + parts.join(' ');
+                if (ing.note) line += ' (' + String(ing.note) + ')';
+                lines.push(line);
+            }
+        }
+        if (steps.length) {
+            if (lines.length) lines.push('');
+            lines.push('Steps:');
+            for (var j = 0; j < steps.length; j++) {
+                lines.push('  ' + (j + 1) + '. ' + String(steps[j]));
+            }
+        }
+        return lines.join('\n');
+    }
+
     // Weekday label, computed locally so view/utils.js stays standalone-
     // requirable (no MealsDates dependency). DOW is sat-first to match the
     // planner's week; index = (getUTCDay()+1)%7.
@@ -175,6 +210,7 @@ var ViewUtils = (function() {
         formatQuantity: formatQuantity,
         convertQuantity: convertQuantity,
         renderRecipeHtml: renderRecipeHtml,
+        formatRecipeText: formatRecipeText,
         formatDayLabel: formatDayLabel,
         localIsoDate: localIsoDate
     };

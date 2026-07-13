@@ -3,6 +3,7 @@
 // deleting library meals yet, so this is the way in.
 //
 //   node scripts/library.js list
+//   node scripts/library.js get --name "Oatmeal"
 //   node scripts/library.js add --file pasta.json
 //   node scripts/library.js add --name "Oatmeal" --type breakfast --cal 320
 //   node scripts/library.js update --name "Oatmeal" --file oatmeal.json
@@ -31,6 +32,9 @@ const USAGE = `Usage: node scripts/library.js <command> [options]
 Commands:
   list [--adhoc]            List every meal in the library (ad-hoc quick-adds are
                               tagged [adhoc]; --adhoc shows only those)
+  get  --name <n>           Print one meal in full — macros + recipe (ingredients
+  get  --id <uuid>            and steps). Select by --name OR --id; --format json
+                              dumps the raw stored content object.
   add  --name <n> [opts]    Add a meal
   update --id <uuid> [opts] Edit a meal in place (keeps the id, so placed week
   update --name <n> [opts]    slots keep their recipe link). Select by --name OR
@@ -150,6 +154,24 @@ async function cmdList(args) {
         const tag = m.adhoc === true ? '  [adhoc]' : '';
         console.log(`${id}  ${m.name || '(unnamed)'}  [${m.default_meal_type || '?'}]${tag}${macros ? '  ' + macros : ''}`);
     }
+}
+
+// Print one library meal in full — header (name, type, macros, ids/flags) plus
+// its structured recipe rendered to plain text. --format json dumps the raw
+// stored content object instead (e.g. to feed straight back into `update --file`).
+async function cmdGet(args) {
+    const { id, meal } = await resolveTarget(args);
+    if (args.format === 'json') {
+        console.log(JSON.stringify(meal, null, 2));
+        return;
+    }
+    const m = meal || {};
+    const macros = ViewUtils.formatMacros(m.macros);
+    console.log(`${m.name || '(unnamed)'}  [${m.default_meal_type || '?'}]${m.adhoc === true ? '  [adhoc]' : ''}`);
+    console.log(`id: ${id}`);
+    if (macros) console.log(macros);
+    console.log('');
+    console.log(ViewUtils.formatRecipeText(m.recipe));
 }
 
 async function cmdAdd(args) {
@@ -311,7 +333,7 @@ async function main() {
         console.log(USAGE);
         return;
     }
-    if (!['list', 'add', 'update', 'delete', 'trends'].includes(command)) {
+    if (!['list', 'get', 'add', 'update', 'delete', 'trends'].includes(command)) {
         console.error(`Unknown command: ${command}\n`);
         console.log(USAGE);
         process.exitCode = 1;
@@ -322,6 +344,7 @@ async function main() {
     await login();
 
     if (command === 'list') await cmdList(args);
+    else if (command === 'get') await cmdGet(args);
     else if (command === 'add') await cmdAdd(args);
     else if (command === 'update') await cmdUpdate(args);
     else if (command === 'delete') await cmdDelete(args);
