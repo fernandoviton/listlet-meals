@@ -1,8 +1,9 @@
 // API layer - Supabase backed with localStorage mock mode
 
-// Pull a dated calendar row's date out of its JSON content for mock-mode range
-// filtering. Mirrors the DB's generated `slot_date` column. Tolerant: a
-// dateless / unparseable row resolves to null (and is excluded by any range).
+// Pull a dated row's date out of its JSON content for mock-mode range
+// filtering. Mirrors the DB's generated content-date column (see
+// sql/setup.sql). Tolerant: a dateless / unparseable row resolves to null
+// (and is excluded by any range).
 function contentDate(item) {
     try {
         return JSON.parse(item.content).date || null;
@@ -14,6 +15,9 @@ function contentDate(item) {
 function createApi(listName) {
     var isMock = !CONFIG.SUPABASE_URL;
     var storageKey = 'listlet_' + CONFIG.DB_TABLE + '_' + listName;
+    // Generated column backing dated range queries; apps whose schema names it
+    // differently set CONFIG.CONTENT_DATE_COLUMN.
+    var dateColumn = CONFIG.CONTENT_DATE_COLUMN || 'content_date';
 
     // Optional default { dateFrom, dateTo } applied when fetchItems is called
     // with no explicit opts — so Sync's arg-less refresh stays bounded too.
@@ -25,9 +29,10 @@ function createApi(listName) {
 
         /**
          * Set a default ISO date range (YYYY-MM-DD) for subsequent arg-less
-         * fetchItems() calls. Calendar views set this to their visible window so
-         * the un-paginated ~1000-row fetch cap can't drop recent slots. Pass null
-         * to clear. An explicit fetchItems(opts) still overrides per-call.
+         * fetchItems() calls. Calendar-style views set this to their visible
+         * window so the un-paginated ~1000-row fetch cap can't drop recent
+         * rows. Pass null to clear. An explicit fetchItems(opts) still
+         * overrides per-call.
          * @param {?string} dateFrom
          * @param {?string} dateTo
          */
@@ -36,7 +41,7 @@ function createApi(listName) {
         },
 
         /**
-         * Fetch items for this list, optionally bounded to a slot_date range.
+         * Fetch items for this list, optionally bounded to a content-date range.
          * @param {{dateFrom?: string, dateTo?: string}} [opts] ISO YYYY-MM-DD bounds
          *   (inclusive). Omitted → the instance default range (see setDateRange),
          *   or all rows when none is set.
@@ -64,8 +69,8 @@ function createApi(listName) {
                 .from(CONFIG.DB_TABLE)
                 .select('*')
                 .eq('list_name', listName);
-            if (range.dateFrom) query = query.gte('slot_date', range.dateFrom);
-            if (range.dateTo) query = query.lte('slot_date', range.dateTo);
+            if (range.dateFrom) query = query.gte(dateColumn, range.dateFrom);
+            if (range.dateTo) query = query.lte(dateColumn, range.dateTo);
             var result = await query.order('created_at');
 
             if (result.error) throw new Error(result.error.message);
