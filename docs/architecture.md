@@ -252,7 +252,7 @@ The whole library card is the toggle: click (or Enter/Space when focused) flips 
 `shared/api.js#createApi(listName)`:
 - **Mock mode** (no `SUPABASE_URL` in config) — reads/writes `localStorage` under `listlet_<DB_TABLE>_<listName>`, e.g. `listlet_listlet_meals_groceries` and `listlet_listlet_meals_library`.
 - **Supabase mode** — CRUD on the `listlet_meals` table, filtered by `list_name`.
-- `fetchItems(opts)` takes an optional `{ dateFrom, dateTo }` (ISO `YYYY-MM-DD`, inclusive): Supabase mode chains `.gte('slot_date', …)/.lte(…)`; mock mode filters the array by each row's parsed content date. `setDateRange(from, to)` stores an instance default that arg-less `fetchItems()` honors, so `Sync`'s refresh stays bounded. This is the one meals-specific edit to `shared/` (see CLAUDE.md); calling `fetchItems()` with no range is unchanged.
+- `fetchItems(opts)` takes an optional `{ dateFrom, dateTo }` (ISO `YYYY-MM-DD`, inclusive): Supabase mode chains `.gte(col, …)/.lte(col, …)` where `col` is `CONFIG.CONTENT_DATE_COLUMN` (`slot_date` here); mock mode filters the array by each row's parsed content date. `setDateRange(from, to)` stores an instance default that arg-less `fetchItems()` honors, so `Sync`'s refresh stays bounded. This feature is now upstream in listlet-shared (it started as a local patch here), so `shared/` carries no local edits; calling `fetchItems()` with no range is unchanged.
 
 `shared/sync.js` provides cross-tab refresh; `app.js` re-renders when notified.
 
@@ -310,7 +310,7 @@ Working agreement: don't commit on red. TDD when a test can fail first — Jest 
 | `view/captures.js` | `CapturesView` — raw capture log + manual/Shortcut capture (`?list=capture`) |
 | `app.css` | App-specific styles |
 | `config.js` / `config.local.js` | Runtime config |
-| `shared/` | Upstream starter kit — do not edit (one documented exception: `api.js` date-range param) |
+| `shared/` | Upstream starter kit — vendored verbatim, do not edit |
 | `scripts/library.js` | CLI to list/add/update/delete library meals (no UI yet) |
 | `scripts/capture.js` | CLI to reconcile raw captures → slots / symptoms / processed |
 | `scripts/supabase-cli.js` | Shared CLI Supabase client + refresh-token login |

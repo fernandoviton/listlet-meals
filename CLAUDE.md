@@ -8,7 +8,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full architecture ref
 
 - **TDD whenever there's a test that can fail first.** For pure logic, write the failing Jest test before implementing. For DOM/glue changes, write or update the Playwright E2E spec and confirm it fails before touching `app.js` / `app.css`. Only skip TDD when no test can meaningfully assert the change (pure styling tweaks, copy edits).
 - **Code split.** All state transformations live in `meals-core.js` (pure functions, no DOM, no `window`). `app.js` is a thin render/event-wiring layer. Never put business logic in `app.js`.
-- **Do not edit `shared/`.** It is the upstream starter kit. All meal-specific data is JSON-encoded into the shared `content` column. *One documented exception:* `shared/api.js#fetchItems` carries an optional `{ dateFrom, dateTo }` range param (plus `setDateRange`) so calendar reads can fetch by date — see architecture.md "Persistence". Keep further `shared/` edits to a minimum.
+- **Do not edit `shared/`.** It is the upstream starter kit (listlet-shared), vendored verbatim — no local edits, no exceptions. All meal-specific data is JSON-encoded into the shared `content` column. The date-range fetch (`fetchItems({dateFrom,dateTo})` / `setDateRange`) formerly a local patch is now upstream; it reads the column named by `CONFIG.CONTENT_DATE_COLUMN` (`slot_date` here — upstream defaults to `content_date`).
 
 ## Data model — the library + calendar lists
 
@@ -78,6 +78,7 @@ The week renders 7 columns (Sat→Fri) for the week containing `?date=`; prev/ne
 
 - `APP_TITLE: 'Listlet Meals'`
 - `DB_TABLE: 'listlet_meals'`
+- `CONTENT_DATE_COLUMN: 'slot_date'` — tells upstream `shared/api.js` which generated date column backs range fetches (this schema predates upstream's `content_date` default)
 
 ## Library CLI
 
